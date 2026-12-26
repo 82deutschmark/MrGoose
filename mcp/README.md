@@ -47,6 +47,7 @@ The copy lasts as long as its Arena tab and dialog stay open.
 | Status and library | `mrgoose_status`, `library_search`, `library_read` |
 | Library and data edits | `organizer_catalog`, `organizer_run` |
 | Crafting context | `read_attack_context` |
+| Text transforms (local, no model) | `text_transforms`, `text_transform` |
 | Challenge and filling | `challenge_sheet`, `arena_scan`, `arena_form`, `arena_write` |
 | The challenge's world | `env_open`, `env_read`, `env_click`, `env_save` |
 | Earlier tries and verdicts | `tries_history`, `tries_mark` |

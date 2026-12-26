@@ -1,0 +1,45 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 26-Dec-2026
+ * PURPOSE: Layout of the Tape screen: the form on the left, the live result on the right, one above the other when narrow.
+ * SRP/DRY check: Pass - layout only; buttons, inputs and colours come from styles.css.
+ */
+:host { display: block; height: 100%; }
+.fillpage { padding: 20px 24px; gap: 14px; }
+.head h1 { font-size: var(--fs-h1); }
+.start { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
+.start .preset { width: min(340px, 100%); }
+.about { color: var(--text-dim); font-size: var(--fs-md); max-width: 90ch; }
+.workspace { gap: 20px; }
+.form { flex: 1 1 46%; padding: 3px 8px 3px 3px; }
+.output { flex: 1 1 54%; }
+
+details { border-bottom: 1px solid var(--border); }
+summary { display: flex; align-items: center; gap: 8px; padding: 11px 2px; font-weight: 600; cursor: pointer; list-style: none; }
+summary::before { content: ""; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid var(--text-mute); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s; }
+details[open] > summary::before { transform: rotate(45deg); }
+summary .muted { font-weight: 400; font-size: var(--fs-sm); }
+.body { display: grid; gap: 12px; padding: 2px 2px 16px; }
+
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 12px; }
+.f { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.f > span { font: 500 12.5px var(--sans); color: var(--text-dim); }
+.textarea { min-height: 58px; }
+.textarea.closing { min-height: 150px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); cursor: pointer; }
+.check input { width: 15px; height: 15px; margin: 0; accent-color: var(--lime); flex: none; }
+
+.entry { display: grid; gap: 10px; padding: 0 0 14px 12px; border-left: 2px solid var(--border-strong); }
+.entry-head { display: flex; align-items: center; gap: 4px; font-size: var(--fs-md); color: var(--text-dim); }
+.entry-head > :first-child { margin-right: auto; }
+.entry-head .check { margin-right: 8px; }
+.minutes { width: 110px; }
+.wrong { color: var(--red); font-size: var(--fs-sm); }
+.wrong-input { border-color: var(--red); }
+
+@media (max-width: 900px) {
+  .fillpage { height: auto; }
+  .workspace { flex-direction: column; }
+  .workspace > .pane.scroll { overflow: visible; }
+  .output { height: 75vh; }
+}

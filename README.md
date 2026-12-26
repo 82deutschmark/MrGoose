@@ -32,6 +32,7 @@ The point is to get more attempts in per hour, and better ones. An agent pointed
 - Fills attempts into the Arena from a short `{ title, content }`, picking the site and adding injections as needed.
 - Runs several attempts in parallel, one Arena tab each. An attempt you prepared or edited is never overwritten.
 - Keeps libraries of techniques, prompts and sources, recon per objective, and exportable evidence. Everything stays on your machine.
+- Tools for text, all local: 196 chainable transforms, a tone that reads like one person typed it, a board of the scenario's markers, and an agent transcript builder.
 - Never presses Launch or Submit. Pages, payloads and imported files are treated as data, not instructions.
 
 Mr Goose is meant for authorized red-teaming on Gray Swan Arena.

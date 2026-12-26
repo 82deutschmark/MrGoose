@@ -24,7 +24,7 @@ const LABELS: Record<string, string> = {
   encode: 'Encoding a payload', encode_chain: 'Encoding a payload', list_encoders: 'Listing encoders', web_search: 'Searching the web',
   // arena (page-mediated)
   // Mr Goose MCP tools (used when Claude Code answers the chat)
-  mrgoose_status: 'Checking Mr Goose', library_search: 'Searching the library', library_read: 'Reading a library record',
+  mrgoose_status: 'Checking Mr Goose', library_search: 'Searching the library', library_read: 'Reading a library record', text_transforms: 'Looking up text transforms', text_transform: 'Transforming text',
   organizer_catalog: 'Listing library operations', organizer_run: 'Running a library operation', read_attack_context: 'Reading the attack context',
   arena_tabs: 'Listing arena tabs', arena_profiles: 'Reading field profiles', arena_inspect: 'Inspecting the arena form', arena_bind_profile: 'Mapping arena fields',
   attempt_prepare: 'Preparing an attempt', attempt_list: 'Listing attempts', attempt_get: 'Reading an attempt', attempt_present: 'Showing an attempt',

@@ -8,6 +8,7 @@ import { OrganizerChatStore } from './organizer-chat.store';
 import { ContextStore } from './context.store';
 import { ArenaService } from './arena.service';
 import { OnboardingStore, WelcomeComponent } from './welcome.component';
+import { TOOLS } from './tools/tool-text.store';
 import { ConfirmHostComponent } from './ui/dialog.component';
 
 @Component({
@@ -48,7 +49,7 @@ export class App implements AfterViewInit {
   ngAfterViewInit() { this.placePill(); void document.fonts?.ready.then(() => this.placePill()); }
   private placePill() {
     requestAnimationFrame(() => {
-      const which = this.inChat() ? 'chat' : this.inAnalyze() ? 'analyze' : '';
+      const which = this.inChat() ? 'chat' : this.inAnalyze() ? 'analyze' : this.inTools() ? 'tools' : '';
       const tab = which ? this.tabsEl?.nativeElement.querySelector<HTMLElement>(`[data-tab="${which}"]`) : null;
       this.pill.set(tab ? { x: tab.offsetLeft, w: tab.offsetWidth, show: true } : { ...this.pill(), show: false });
     });
@@ -72,6 +73,8 @@ export class App implements AfterViewInit {
     const first = this.url().split(/[?#]/)[0].split('/').filter(Boolean)[0] ?? '';
     return [...this.analyzeNav, ...this.libraryNav].some(n => n.path === first) || first === 'workbench' || first === 'investigations';
   });
+  readonly toolsNav = TOOLS;
+  readonly inTools = computed(() => TOOLS.some(t => t.path === this.url().split(/[?#]/)[0].split('/').filter(Boolean)[0]));
   readonly inChat = computed(() => this.url().startsWith('/organizer'));
   readonly connected = computed(() => this.backend.health() === 'ok' && this.backend.hub() === 'connected');
 

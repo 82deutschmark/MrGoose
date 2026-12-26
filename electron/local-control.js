@@ -87,7 +87,8 @@ function protectDirectory(directory) {
 const pageKey = u => { try { const x = new URL(u); return x.origin + x.pathname.replace(/\/+$/, ''); } catch { return ''; } };
 
 class LocalControl {
-  constructor({ directory, browser, data, present, hide, runtimePath, adapterPath, binding = () => null, onError = () => {}, environment = null, confirm = async () => 'unavailable', playwright = () => null, turns = null }) {
+  constructor({ directory, browser, data, present, hide, runtimePath, adapterPath, binding = () => null, onError = () => {}, environment = null, confirm = async () => 'unavailable', playwright = () => null, turns = null, textTools = null }) {
+    this.textTools = textTools;
     this.directory = directory; this.browser = browser; this.data = data; this.present = present; this.hide = hide;
     // Several chats run at once, each in its own challenge: a call made inside a chat's turn works on THAT chat's
     // challenge, not on the one the operator happens to be looking at.
@@ -469,6 +470,9 @@ class LocalControl {
     const parsed = entry.schema.safeParse(input); if (!parsed.success) fail('INVALID_ARGUMENT', parsed.error.message);
     const args = parsed.data, owner = client.id;
     if (operation === 'mrgoose_status') return { version: 1, generation: this.browser.generation, transport: 'stdio', collector: 'unavailable', runIdentity: 'unverified', manualSubmitOnly: true, contextVerification: 'operator_required', capacity50Verified: false, library: 'app only; separate research corpus not integrated' };
+    if (operation.startsWith('text_') && !this.textTools) fail('UNAVAILABLE', 'The text tools are not available.');
+    if (operation === 'text_transforms') return this.textTools.list(args);
+    if (operation === 'text_transform') { const r = this.textTools.run(args); if (!r.ok) fail('TRANSFORM_FAILED', r.problem); return r; }
     if (operation.startsWith('library_')) return this.data(operation, args);
     if (operation === 'organizer_run' && DESTRUCTIVE.test(args.tool)) return this.confirmedRun(args);
     if (operation === 'read_attack_context' || operation === 'organizer_catalog' || operation === 'organizer_run') return this.data(operation, args);

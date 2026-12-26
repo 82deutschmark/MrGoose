@@ -2,3 +2,6 @@ Mr Goose
 Copyright 2026 Ebri and Bob Potato
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+client/public/engine/dash-engine.js is the DASH text engine by Mark Barney, from Swan Singer
+(https://github.com/Autoresearch-Arena/swan-singer), under the MIT License. See client/public/engine/LICENSE.txt.

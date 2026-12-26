@@ -18,6 +18,7 @@
       <span class="tab-pill" aria-hidden="true" [class.show]="pill().show" [style.width.px]="pill().w" [style.transform]="'translateX(' + pill().x + 'px)'"></span>
       <a class="tab" data-tab="chat" routerLink="organizer" routerLinkActive="active" ariaCurrentWhenActive="page">Chat</a>
       <a class="tab" data-tab="analyze" routerLink="analyze" [class.active]="inAnalyze()" [attr.aria-current]="inAnalyze() ? 'page' : null">Advanced</a>
+      <a class="tab" data-tab="tools" routerLink="tools" [class.active]="inTools()" [attr.aria-current]="inTools() ? 'page' : null">Tools</a>
     </nav>
 
     <span class="spacer"></span>
@@ -67,6 +68,14 @@
   @if (inAnalyze()) {
     <nav class="subnav" aria-label="Advanced sections">
       @for (item of analyzeNav; track item.path) {
+        <a class="subnav-item" [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a>
+      }
+    </nav>
+  }
+
+  @if (inTools()) {
+    <nav class="subnav" aria-label="Tools">
+      @for (item of toolsNav; track item.path) {
         <a class="subnav-item" [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a>
       }
     </nav>

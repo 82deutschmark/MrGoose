@@ -17,6 +17,12 @@ export const routes: Routes = [
   { path: 'prompts', component: PromptsPage },
   { path: 'techniques', component: TechniquesPage },
   { path: 'challenges', component: ChallengesPage },
+  // Tools: text transforms, tone, markers and transcripts (own screens, own engine; loaded when opened)
+  { path: 'tools', pathMatch: 'full', redirectTo: 'transform' },
+  { path: 'transform', loadComponent: () => import('./tools/transform.page').then(m => m.TransformPage) },
+  { path: 'tone', loadComponent: () => import('./tools/tone.page').then(m => m.TonePage) },
+  { path: 'markers', loadComponent: () => import('./tools/markers.page').then(m => m.MarkersPage) },
+  { path: 'tape', loadComponent: () => import('./tools/tape.page').then(m => m.TapePage) },
   { path: 'cockpit', loadComponent: () => import('./pages/cockpit').then(m => m.CockpitPage) },
   // Workbench + Investigations are merged into the Cockpit (Loop + Evidence tabs). The routes stay for query-param
   // deep-links (e.g. ?scenario=&model=); the primary nav points at Cockpit.

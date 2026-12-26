@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const { createStartupController } = require('./startup-controller');
 const { resolveRuntimePaths } = require('./runtime-paths');
+const { createTextTools } = require('./text-tools.cjs');
 
 // Keep this checkout's profile, arena session and diagnostics together, even when launched elsewhere.
 // Electron requires these directories to exist and sessionData must be set before ready.
@@ -292,6 +293,7 @@ async function startControl() {
     present: presentArena,
     confirm: askOperator,
     turns: chromeTurnsNow(),
+    textTools: createTextTools(runtime.client),
     binding: () => arenaBinding,
     data: async (operation, args) => {
       const response = await fetch(BACKEND_URL + '/api/control/' + operation, { method: 'POST',

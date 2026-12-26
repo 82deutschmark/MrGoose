@@ -74,6 +74,8 @@ export interface MrGooseApi {
   backendToken?: string;
   claude?: {
     status(): Promise<ClaudeStatus>;
+    /** The models the installed Claude Code offers; empty when it does not say. */
+    models?(): Promise<ClaudeModel[]>;
     send(request: ClaudeSendRequest): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
     cancel(requestId: string): Promise<boolean>;
     locate(): Promise<ClaudeStatus>;
@@ -172,6 +174,8 @@ export interface ChromeParty { turn: string; chat: string; label: string; }
 export interface ChromeState { holder: ChromeParty | null; waiting: ChromeParty[]; }
 export interface WrittenTry { tab?: string; slot?: string; tryId?: number; code?: string; title?: string; }
 /** Claude Code bridge (Electron main ⇄ chat). */
+/** `latest`: an alias such as "opus" that follows new releases. */
+export interface ClaudeModel { id: string; name: string; latest: boolean; }
 export interface ClaudeStatus { installed: boolean; loggedIn?: boolean; authMethod?: string; path?: string; version?: string; message?: string; }
 export interface ClaudeSendRequest { requestId: string; prompt: string; /** the chat this turn belongs to and its challenge (several chats can run at once) */ chat?: { id: string; label: string; challenge: ChatChallenge | null }; sessionId?: string; /** agent model: alias (opus, sonnet…) or claude-* id */ model?: string; /** low | medium | high | xhigh | max */ effort?: string; }
 export type ClaudeEvent =

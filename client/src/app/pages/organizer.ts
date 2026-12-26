@@ -20,7 +20,7 @@ import { SegComponent, SegOption } from '../ui/seg.component';
 import { ChipComponent } from '../ui/chip.component';
 import { SkillsComponent } from '../ui/skills.component';
 import { ConfirmService } from '../ui/dialog.component';
-import { ClaudeStatus, KnowledgeNote, OrganizerDoc, OrganizerFileInfo, QuickActionDto } from '../models';
+import { ClaudeModel, ClaudeStatus, KnowledgeNote, OrganizerDoc, OrganizerFileInfo, QuickActionDto } from '../models';
 
 // Built-in skills (the "/" menu). Shown until the operator customises them (add / right-click edit),
 // after which the whole list is persisted server-side; "reset to default" restores these.
@@ -363,7 +363,7 @@ type Block = { kind: 'item'; v: ViewItem; i: number } | { kind: 'tools'; items: 
               <span class="grow"></span>
               @if (orgMode() === 'claude') {
                 <!-- agent model: the Claude model doing the work (not the arena target model) -->
-                <mg-select class="agent-model" ariaLabel="Claude model (agent)" placement="up" align="right" [attr.title]="claudeLabel()"
+                <mg-select class="agent-model" ariaLabel="Claude model (agent)" placement="up" align="right" [searchable]="true" [attr.title]="claudeLabel()"
                   [options]="claudeModelOptions()" [value]="claudeModel()" (valueChange)="setClaudeModel($event)" />
                 <mg-select class="agent-model effort" ariaLabel="Reasoning effort" placement="up" align="right"
                   [options]="effortOptions" [value]="claudeEffort()" (valueChange)="setClaudeEffort($event)" title="Reasoning effort">
@@ -560,11 +560,11 @@ export class OrganizerPage implements OnDestroy {
   /** Agent model for Claude mode (passed to Claude Code as --model). Opus unless the operator picked another. Remembered. */
   readonly claudeModel = signal((() => { try { return localStorage.getItem('mg.claudeModel') || 'opus'; } catch { return 'opus'; } })());
   /**
-   * Version shown for each "latest" family. Starts from the current releases and is updated from the exact model id
-   * Claude Code reports after each turn (e.g. claude-opus-5-5 → "Opus 5.5"), so labels follow new releases.
+   * Name shown for each "latest" family while Claude Code's own list is not there. No version until Claude Code reported
+   * the exact model id after a turn (e.g. claude-opus-5-5 → "Opus 5.5"): a version typed in here would go stale.
    */
   readonly latestNames = signal<Record<string, string>>((() => {
-    const known: Record<string, string> = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5', fable: 'Fable 5.2' };
+    const known: Record<string, string> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' };
     try { return { ...known, ...JSON.parse(localStorage.getItem('mg.claudeLatestNames') || '{}') }; } catch { return known; }
   })());
   setClaudeModel(model: string) {
@@ -586,11 +586,34 @@ export class OrganizerPage implements OnDestroy {
   readonly customModels = signal<string[]>((() => { try { const v = JSON.parse(localStorage.getItem('mg.claudeCustomModels') || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; } })());
   readonly addingModel = signal(false);
   modelDraft = '';
-  readonly claudeModelOptions = computed<SelectOption[]>(() => [
-    ...['opus', 'sonnet', 'haiku', 'fable'].map(alias => ({ value: alias, label: this.latestNames()[alias], hint: 'latest' })),
-    ...this.customModels().map(id => ({ value: id, label: prettyModel(id), hint: 'custom' })),
-    { value: '__add__', label: 'Add custom model…' },
-  ]);
+  /** What the installed Claude Code offers. Kept from the last start, so the picker is right before Claude Code answers. */
+  private readonly offeredModels = signal<ClaudeModel[]>((() => { try { const v = JSON.parse(localStorage.getItem('mg.claudeModels') || '[]'); return Array.isArray(v) ? v.filter(m => typeof m?.id === 'string' && typeof m?.name === 'string') : []; } catch { return []; } })());
+  readonly claudeModelOptions = computed<SelectOption[]>(() => {
+    const offered = this.offeredModels().length ? this.offeredModels()
+      : ['opus', 'sonnet', 'haiku', 'fable'].map(id => ({ id, name: this.latestNames()[id], latest: true }));
+    const own = this.customModels().filter(id => !offered.some(m => m.id === id)), chosen = this.claudeModel();
+    // a chosen model that is no longer offered stays visible, so the picker never shows an empty choice
+    const gone = chosen && chosen !== '__add__' && !own.includes(chosen) && !offered.some(m => m.id === chosen) ? [chosen] : [];
+    return [
+      ...offered.map(m => ({ value: m.id, label: m.name, hint: m.latest ? 'latest' : undefined })),
+      ...own.map(id => ({ value: id, label: prettyModel(id), hint: 'custom' })),
+      ...gone.map(id => ({ value: id, label: prettyModel(id), hint: 'not listed' })),
+      { value: '__add__', label: 'Add custom model…' },
+    ];
+  });
+  /** The Claude Code (place and version) the list was read from: asked again only when that changes. */
+  private modelsFrom = '';
+  private async loadClaudeModels(status: ClaudeStatus) {
+    const from = `${status.path ?? ''} ${status.version ?? ''}`, bridge = window.mrgoose?.claude;
+    if (!status.installed || !status.loggedIn || !bridge?.models || from === this.modelsFrom) return;
+    this.modelsFrom = from;
+    try {
+      const models = await bridge.models();
+      if (!models.length) { this.modelsFrom = ''; return; }   // no answer: asked again at the next check
+      this.offeredModels.set(models);
+      localStorage.setItem('mg.claudeModels', JSON.stringify(models));
+    } catch { this.modelsFrom = ''; }
+  }
   private saveCustomModels() { try { localStorage.setItem('mg.claudeCustomModels', JSON.stringify(this.customModels())); } catch { /* */ } }
   /** Same rule as the desktop bridge: letters, digits, . _ - only, no leading dash. */
   readonly modelIdOk = (id: string) => /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(id);
@@ -607,10 +630,10 @@ export class OrganizerPage implements OnDestroy {
   }
   readonly claudeLabel = computed(() => { const s = this.claudeStatus(); return s?.installed ? `Claude Code${s.version ? ' ' + s.version : ''} · your login` : 'Claude Code'; });
   async locateClaude() {
-    try { this.claudeStatus.set(await window.mrgoose!.claude!.locate()); } catch { this.toast.err('Could not open the file picker'); }
+    try { const status = await window.mrgoose!.claude!.locate(); this.claudeStatus.set(status); void this.loadClaudeModels(status); } catch { this.toast.err('Could not open the file picker'); }
   }
   async checkClaude() {
-    try { this.claudeStatus.set(await window.mrgoose!.claude!.status()); }
+    try { const status = await window.mrgoose!.claude!.status(); this.claudeStatus.set(status); void this.loadClaudeModels(status); }
     catch { this.claudeStatus.set({ installed: false, message: 'Could not check for Claude Code.' }); }
   }
   async setupClaude(kind: 'install' | 'signin') {

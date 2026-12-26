@@ -156,6 +156,7 @@ function registerBridge() {
     onTurnStart: (id, turn) => chromeTurnsNow().begin(id, turn), onTurnEnd: id => chromeTurnsNow().end(id),
     emit: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mrgoose:claude:event', event); } });
   handle('mrgoose:claude:status', () => claude.status());
+  handle('mrgoose:claude:models', () => claude.models());
   handle('mrgoose:claude:send', request => claude.send(request));
   handle('mrgoose:claude:cancel', ({ requestId }) => claude.cancel(requestId));
   handle('mrgoose:claude:setup', ({ kind }) => claude.openSetup(kind));

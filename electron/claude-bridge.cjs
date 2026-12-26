@@ -80,6 +80,15 @@ function buildArgs({ configPath, briefPath, sessionId, model, effort }) {
   return args;
 }
 
+/** Claude Code's model list, reduced to what the picker needs. "default" repeats one of the others and is left out. */
+function modelList(models) {
+  return (Array.isArray(models) ? models : [])
+    .filter(m => typeof m?.value === 'string' && m.value !== 'default' && MODEL.test(m.value))
+    .slice(0, 60)
+    .map(m => ({ id: m.value, name: typeof m.displayName === 'string' && m.displayName.trim() ? m.displayName.trim().slice(0, 60) : m.value,
+      latest: typeof m.resolvedModel === 'string' && m.resolvedModel !== m.value }));
+}
+
 /** The few short, non-sensitive fields of a tool call that say what it acts on (for "Searching the library · x"). */
 const DETAIL_KEYS = ['query', 'scenarioCode', 'modelName', 'collection', 'tool', 'challengeSlug', 'attemptId', 'url', 'title', 'slot', 'site', 'try', 'verdict'];
 /** From an arena_write result keep only the ids the chat line needs (its Arena tab, slot, saved try and its short name), never the text. */
@@ -205,6 +214,47 @@ class ClaudeBridge {
     const authMethod = typeof info.authMethod === 'string' ? info.authMethod : undefined;
     return { installed: true, path: file, version: version.stdout.trim().split(/\s+/)[0] || undefined,
       loggedIn: authMethod ? authMethod !== 'none' && !auth.error : !auth.error, authMethod };
+  }
+
+  /**
+   * The models this Claude Code offers for the operator's account, as [{ id, name, latest }], or [] when it does not say.
+   * It answers Claude Code's own start-up question ("initialize") and is then closed: no message goes to a model.
+   * `latest` marks an alias such as "opus", which follows new releases.
+   */
+  async models() {
+    const file = this.find();
+    if (!file) return [];
+    fs.mkdirSync(this.directory, { recursive: true });
+    // No settings files: they could run the operator's own hooks just for a list.
+    const how = this.invocation(file, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+      '--strict-mcp-config', '--setting-sources', '', '--tools', '']);
+    return new Promise(resolve => {
+      let child, buffer = '', settled = false;
+      const finish = (list) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        if (child && child.exitCode === null) this.kill(child);
+        resolve(list);
+      };
+      const timer = setTimeout(() => finish([]), 20000);
+      try { child = this.spawnImpl(how.command, how.args, { cwd: this.directory, env: this.childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...how.options }); }
+      catch { finish([]); return; }
+      child.on('error', () => finish([]));
+      child.on('close', () => finish([]));
+      child.stdin.on('error', () => { /* process ended early; reported on close */ });
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', chunk => {
+        buffer += chunk;
+        let nl;
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const raw = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+          let message;
+          try { message = JSON.parse(raw); } catch { continue; }
+          if (message?.type === 'control_response') finish(modelList(message.response?.response?.models));
+        }
+      });
+      child.stdin.write(JSON.stringify({ type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } }) + '\n');
+    });
   }
 
   /** Claude's environment: this app's env minus ANTHROPIC_API_KEY, so the operator's own Claude login is used. */

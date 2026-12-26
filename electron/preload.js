@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('mrgoose', {
   // Claude only sees Mr Goose's MCP tools, which keep the same fill-only rail as every other client.
   claude: {
     status: () => ipcRenderer.invoke('mrgoose:claude:status'),
+    models: () => ipcRenderer.invoke('mrgoose:claude:models'),
     send: (request) => ipcRenderer.invoke('mrgoose:claude:send', request),
     cancel: (requestId) => ipcRenderer.invoke('mrgoose:claude:cancel', { requestId }),
     locate: () => ipcRenderer.invoke('mrgoose:claude:locate'),

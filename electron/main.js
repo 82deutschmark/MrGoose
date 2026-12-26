@@ -1,10 +1,11 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, WebContentsView, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const { createStartupController } = require('./startup-controller');
 const { resolveRuntimePaths } = require('./runtime-paths');
 const { createTextTools } = require('./text-tools.cjs');
+const { installEditMenu } = require('./edit-menu.cjs');
 
 // Keep this checkout's profile, arena session and diagnostics together, even when launched elsewhere.
 // Electron requires these directories to exist and sessionData must be set before ready.
@@ -402,6 +403,8 @@ function openSourceUrl(url) {
   sourceWindow.focus();
   return true;
 }
+
+installEditMenu({ app, BrowserWindow, Menu });
 
 app.whenReady().then(async () => {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }

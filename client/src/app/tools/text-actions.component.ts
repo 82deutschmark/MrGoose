@@ -9,6 +9,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../api.service';
 import { ToastService } from '../toast.service';
+import { ConfirmService } from '../ui/dialog.component';
 import { TOOLS, ToolId, ToolTextStore } from './tool-text.store';
 
 @Component({
@@ -29,6 +30,7 @@ export class TextActionsComponent {
   private router = inject(Router);
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
   readonly from = input.required<ToolId>();
   readonly text = input('');
   readonly saving = signal(false);
@@ -40,7 +42,15 @@ export class TextActionsComponent {
     try { await navigator.clipboard.writeText(this.text()); this.toast.ok('Copied'); }
     catch { this.toast.err('Could not copy. Select the text and copy it by hand.'); }
   }
-  send(to: ToolId) { this.store.send(to, this.text()); void this.router.navigateByUrl('/' + to); }
+  /** Asks before it replaces a text that is already there. Tape asks on its own screen, where its closing message is. */
+  async send(to: ToolId) {
+    const text = this.text(), label = TOOLS.find(t => t.path === to)!.label, there = this.store[to]() ?? '';
+    if (to !== 'tape' && there.trim() && there !== text && !await this.confirm.ask({
+      title: `Replace the text in ${label}?`, message: `${label} already has a text. This one takes its place.`, detail: 'The old text cannot be brought back.', confirmText: 'Replace', danger: true,
+    })) return;
+    this.store.send(to, text);
+    void this.router.navigateByUrl('/' + to);
+  }
   async save() {
     this.saving.set(true);
     const label = TOOLS.find(t => t.path === this.from())!.label;

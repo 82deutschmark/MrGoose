@@ -41,5 +41,6 @@ summary .muted { font-weight: 400; font-size: var(--fs-sm); }
   .fillpage { height: auto; }
   .workspace { flex-direction: column; }
   .workspace > .pane.scroll { overflow: visible; }
+  .form, .output { flex: none; }   /* a share of a column without a height would override the height below */
   .output { height: 75vh; }
 }

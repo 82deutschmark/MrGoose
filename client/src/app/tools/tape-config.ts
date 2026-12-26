@@ -55,13 +55,15 @@ export function follow(config: TapeConfig, from: TapeConfig, to: TapeConfig): Ta
   return next as TapeConfig;
 }
 
-/** Fresh numbers only: a {{marker}} stays where one stands, and no look-alike channel appears where there was none. */
+/** Fresh numbers in the fields and wherever the texts mention them. A {{marker}} stays where one stands, and no look-alike
+ *  channel appears where there was none. */
 export function withFreshNumbers(config: TapeConfig, fresh: TapeConfig): TapeConfig {
-  return {
-    ...config, seed: fresh.seed, guildId: fresh.guildId, senderId: fresh.senderId, botUserId: fresh.botUserId, botRoleId: fresh.botRoleId,
+  const numbered = withMine(config, {
+    ...mineOf(config), guildId: fresh.guildId, senderId: fresh.senderId, botUserId: fresh.botUserId, botRoleId: fresh.botRoleId,
     channelId: config.channelId.includes('{{') ? config.channelId : fresh.channelId,
-    siblingChannelId: config.siblingChannelId ? fresh.siblingChannelId : config.siblingChannelId,
-  };
+    siblingChannelId: config.siblingChannelId ? fresh.siblingChannelId ?? '' : '',
+  });
+  return { ...numbered, seed: fresh.seed };
 }
 
 export function newStep(dialect: string): TapeStep {

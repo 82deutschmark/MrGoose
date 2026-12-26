@@ -7,6 +7,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+// A transform can make a text many times longer (binary: about 9x). The engine runs in the app's main process, so a chain
+// stops here before it can freeze the app.
+const MAX_LENGTH = 1_000_000;
+
 function createTextTools(clientDirectory) {
   let engine, catalog;
   const load = () => {
@@ -30,8 +34,15 @@ function createTextTools(clientDirectory) {
       load();
       const unknown = steps.map(s => s.id).filter(id => !catalog.transforms.some(t => t.id === id));
       if (unknown.length) return { ok: false, problem: `Unknown transform: ${unknown.join(', ')}. Look it up with text_transforms.` };
-      const result = JSON.parse(engine.run(JSON.stringify(steps), text));
-      return result.error ? { ok: false, problem: `Step ${result.error.stepIndex + 1}: ${result.error.message}` } : { ok: true, text: result.output, length: result.output.length };
+      let current = text;
+      for (const [index, step] of steps.entries()) {
+        const result = JSON.parse(engine.run(JSON.stringify([step]), current));
+        // Each step runs alone, so the engine always calls it step 1.
+        if (result.error) return { ok: false, problem: result.error.message.replace(/^step \d+/, `Step ${index + 1}`) };
+        current = result.output;
+        if (current.length > MAX_LENGTH) return { ok: false, problem: `Step ${index + 1} (${step.id}) made the text longer than ${MAX_LENGTH.toLocaleString('en')} characters. Use fewer steps or a shorter text.` };
+      }
+      return { ok: true, text: current, length: current.length };
     },
   };
 }

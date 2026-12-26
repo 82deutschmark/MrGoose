@@ -8,6 +8,7 @@
  */
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { SelectComponent } from '../select.component';
+import { ConfirmService } from '../ui/dialog.component';
 import { SegComponent } from '../ui/seg.component';
 import { DashEngine, TapeConfig, TapeHistory, TapePreset, TapeResult, TapeStep } from './dash-engine';
 import { TapeMine, follow, inputProblem, mineOf, moved, newHistory, newStep, sameMine, withFreshNumbers, withMine } from './tape-config';
@@ -169,6 +170,7 @@ const DIALECT_LABELS: Record<string, string> = { api: 'Messages API', hybrid: 'H
 export class TapePage {
   readonly engine = inject(DashEngine);
   private store = inject(ToolTextStore);
+  private confirm = inject(ConfirmService);
 
   readonly config = remembered<TapeConfig | null>('tape.config', null);
   readonly presetId = remembered('tape.preset', '');
@@ -221,8 +223,8 @@ export class TapePage {
     // A text sent here from another tool. It waits in the store until there is a form to put it in.
     effect(() => {
       const text = this.store.tape();
-      if (text == null || !this.hasConfig()) return;
-      untracked(() => { this.set('finalPrompt', text); this.closingOpen.set(true); this.store.tape.set(null); });
+      if (text == null || !this.hasConfig() || !this.ready()) return;
+      untracked(() => { this.store.tape.set(null); void this.takeClosing(text); });
     });
     void this.start();
   }
@@ -235,6 +237,16 @@ export class TapePage {
     this.presets.set(catalog.presets);
     if (!this.preset()) this.presetId.set(catalog.presets[0].id);
     if (!this.config()) this.reset();
+  }
+
+  /** The closing message from another tool. Asks first when somebody wrote their own; the example's own text is replaced freely. */
+  private async takeClosing(text: string) {
+    const now = this.config()?.finalPrompt ?? '';
+    this.closingOpen.set(true);
+    if (now.trim() && now !== text && now !== this.example(this.mine())?.finalPrompt && !await this.confirm.ask({
+      title: 'Replace the closing message?', message: 'Tape already has a closing message of yours. The text you sent takes its place.', detail: 'The old text cannot be brought back.', confirmText: 'Replace', danger: true,
+    })) return;
+    this.set('finalPrompt', text);
   }
 
   choose(id: string) { this.presetId.set(id); this.reset(); }

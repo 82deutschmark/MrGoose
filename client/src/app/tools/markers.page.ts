@@ -37,7 +37,10 @@ import { ToolTextStore } from './tool-text.store';
       <div class="split">
         <section aria-label="Markers of the scenario">
           @if (emptyText(); as text) {
-            <p class="card dim">{{ text }}</p>
+            <div class="card dim">
+              <p>{{ text }}</p>
+              @if (failed()) { <button class="btn" type="button" style="margin-top:10px" (click)="retry()">Try again</button> }
+            </div>
           } @else {
             <div class="row">
               <input class="input find" type="search" placeholder="Find a marker" aria-label="Find a marker" [value]="search()" (input)="search.set($any($event.target).value)" />
@@ -138,7 +141,17 @@ export class MarkersPage {
   /** False until the draft had the cursor once: until then a marker goes to the end. */
   draftUsed = false;
 
-  constructor() { void this.ctx.load().then(() => this.loading.set(false)); }
+  constructor() { void this.open(); }
+
+  /** The store loads once per start and stays quiet about a failure, so a challenge that did not open is asked for again. */
+  private async open() {
+    await this.ctx.load();
+    if (this.notOpen()) await this.ctx.refresh();
+    this.loading.set(false);
+  }
+  private readonly notOpen = computed(() => !!this.ctx.slug() && this.ctx.detail()?.slug !== this.ctx.slug());
+  readonly failed = computed(() => !this.loading() && this.ctx.challenges().length > 0 && this.notOpen());
+  async retry() { this.loading.set(true); try { await this.ctx.refresh(); } finally { this.loading.set(false); } }
 
   readonly challengeOptions = computed(() => this.ctx.challenges().map(challenge => ({ value: challenge.slug, label: challenge.name, hint: challenge.archived ? 'archived' : undefined })));
   /** While another challenge loads, the store still holds the scenarios of the one before. Those are not offered. */

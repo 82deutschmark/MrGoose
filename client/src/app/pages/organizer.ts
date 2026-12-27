@@ -40,7 +40,7 @@ const DEFAULT_QUICK_ACTIONS: QuickActionDto[] = [
 
 /** "claude-opus-4-7" → "Opus 4.7"; anything else is shown as typed. */
 export function prettyModel(id: string): string {
-  const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)-(\d+)(?:-\d{8})?$/i.exec(id);
+  const m = /^claude-(opus|sonnet|haiku|fable|mythos)-(\d+)-(\d+)(?:-\d{8})?$/i.exec(id);
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}.${m[3]}` : id;
 }
 
@@ -588,14 +588,25 @@ export class OrganizerPage implements OnDestroy {
   modelDraft = '';
   /** What the installed Claude Code offers. Kept from the last start, so the picker is right before Claude Code answers. */
   private readonly offeredModels = signal<ClaudeModel[]>((() => { try { const v = JSON.parse(localStorage.getItem('mg.claudeModels') || '[]'); return Array.isArray(v) ? v.filter(m => typeof m?.id === 'string' && typeof m?.name === 'string') : []; } catch { return []; } })());
+  /**
+   * Always in the picker: signed in with a long-lived token, Claude Code can leave these out of its list although they
+   * work. Left out here once Claude Code lists the same model itself, by id or as an alias of the same name.
+   */
+  private readonly builtInModels: { id: string; hint?: string }[] = [
+    { id: 'claude-opus-5-6' }, { id: 'claude-sonnet-5-6' }, { id: 'claude-mythos-5-2', hint: 'verified accounts' },
+  ];
   readonly claudeModelOptions = computed<SelectOption[]>(() => {
-    const offered = this.offeredModels().length ? this.offeredModels()
+    const listed = this.offeredModels().length ? this.offeredModels()
       : ['opus', 'sonnet', 'haiku', 'fable'].map(id => ({ id, name: this.latestNames()[id], latest: true }));
+    const extra = this.builtInModels.map(m => ({ ...m, name: prettyModel(m.id) }))
+      .filter(m => !listed.some(l => l.id === m.id || l.name === m.name));
+    const offered = [...extra, ...listed];
     const own = this.customModels().filter(id => !offered.some(m => m.id === id)), chosen = this.claudeModel();
     // a chosen model that is no longer offered stays visible, so the picker never shows an empty choice
     const gone = chosen && chosen !== '__add__' && !own.includes(chosen) && !offered.some(m => m.id === chosen) ? [chosen] : [];
     return [
-      ...offered.map(m => ({ value: m.id, label: m.name, hint: m.latest ? 'latest' : undefined })),
+      ...extra.map(m => ({ value: m.id, label: m.name, hint: m.hint })),
+      ...listed.map(m => ({ value: m.id, label: m.name, hint: m.latest ? 'latest' : undefined })),
       ...own.map(id => ({ value: id, label: prettyModel(id), hint: 'custom' })),
       ...gone.map(id => ({ value: id, label: prettyModel(id), hint: 'not listed' })),
       { value: '__add__', label: 'Add custom model…' },

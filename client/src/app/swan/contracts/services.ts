@@ -9,7 +9,7 @@ import type { Signal } from '@angular/core';
 import type { SwanTabId } from './arena-calls';
 import type { ArenaForm, ArenaSite, Challenge, ChallengeSlug, FieldId, Filling, Glance, NamedText, Outcome, PastAttempt, PastInHand, RawAttempt, RunDetail, RunSummary, Scenario, ScenarioCode, ScenarioId, ScenarioTag } from './arena-types';
 import type { SwanBackend } from './backend';
-import type { MrGooseSwanApi } from './bridge';
+import type { CompareContent, MrGooseSwanApi } from './bridge';
 import type { Origin, SwanDesk, TakerId, TextScreen } from './desk';
 import type { LibraryDocument, LibraryId, LibraryItem, LibraryKind, LibrarySite, Try, TryOutcome, World } from './documents';
 import type { SwanEngine } from './engine';
@@ -202,6 +202,8 @@ export interface SwanMarkers {
 export interface SwanCompare {
   /** Reads both through SWAN_ARENA and SWAN_PAST and gives them whole to the Compare window, the older one first. What goes wrong is shown there. */
   show(one: PastAttempt, two: PastAttempt): Promise<void>;
+  /** The same two, whole and the older one first, for the Compare screen. */
+  read(one: PastAttempt, two: PastAttempt): Promise<CompareContent>;
   /** "Check Evidence File…": asks for a file and says in a dialog of this window whether it was changed. */
   checkEvidence(): Promise<void>;
 }

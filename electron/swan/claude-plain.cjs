@@ -31,9 +31,10 @@ const NOT_READY = {
   'other-sign-in': 'Claude Code is not signed in with a subscription, so nothing was asked. Sign in with your Claude subscription first.',
 };
 
-/** Claude's environment without anything that names another account, another address or another provider. */
+/** Claude's environment without anything that names another account, another address or another provider. A sign-in token given as a
+ *  variable goes too: with it Claude Code does not say whether there is a subscription, and the operator's own sign-in does. */
 function cleanEnvironment(environment) {
-  return Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(ANTHROPIC_|CLAUDE_CODE_USE_|ELECTRON_RUN_AS_NODE$)/i.test(name)));
+  return Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_TOKEN$|ELECTRON_RUN_AS_NODE$)/i.test(name)));
 }
 
 /** The whole chat as one text, because each run starts from nothing. A single question goes as it is. */

@@ -20,6 +20,7 @@ export const SCREEN_LOADERS: ScreenLoaders = {
   chat: () => import('../chat/chat.screen').then(file => file.ChatScreen),
   models: () => import('../models/models.screen').then(file => file.ModelsScreen),
   results: () => import('../results/results.screen').then(file => file.ResultsScreen),
+  compare: () => import('../compare/compare.screen').then(file => file.CompareScreen),
   notes: () => import('../notes/notes.screen').then(file => file.NotesScreen),
   setUp: () => import('../set-up/set-up.screen').then(file => file.SetUpScreen),
 };

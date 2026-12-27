@@ -1,7 +1,7 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
- * PURPOSE: The sidebar: the app's menu, the thirteen screens in Swan's order, the chats under them and the model
+ * PURPOSE: The sidebar: the app's menu, the fourteen screens in Swan's order, the chats under them and the model
  *          card at the foot. The arrow keys go from row to row and show that screen. A chat's row marks itself with
  *          aria-current while it is the one that is open; the Chat row is then not lit (shell.css).
  * SRP/DRY check: Pass - the list and its places. Chats and the card are other groups' parts, given their inputs here.

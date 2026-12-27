@@ -1,7 +1,7 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
- * PURPOSE: The thirteen screens in the sidebar's order, the screens that take a text in the order of Send To, and the text
+ * PURPOSE: The fourteen screens in the sidebar's order, the screens that take a text in the order of Send To, and the text
  *          a text screen begins with. From SwanSingerApp.swift (Section) and Desk.swift (takers, Example).
  * SRP/DRY check: Pass - the only place that lists the screens. Which of them are built is shell/registered.ts.
  */
@@ -20,6 +20,7 @@ export const SCREENS = [
   { id: 'chat', name: 'Chat', emoji: '💬', shortcut: 'Ctrl+6' },
   { id: 'models', name: 'Models', emoji: '🧠', shortcut: 'Ctrl+7' },
   { id: 'results', name: 'Results', emoji: '🏆', shortcut: 'Ctrl+8' },
+  { id: 'compare', name: 'Compare', emoji: '🆚', shortcut: 'Ctrl+E' },
   { id: 'notes', name: 'Notes', emoji: '📝', shortcut: 'Ctrl+9' },
 ] as const satisfies ScreenList;
 

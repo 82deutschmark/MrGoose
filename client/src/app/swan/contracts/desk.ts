@@ -12,7 +12,7 @@ import type { Answer, Done } from './result';
 /** One row of the sidebar. `shortcut` is for showing; Ctrl and the key are matched on KeyboardEvent.key in small letters. */
 interface ScreenRow<Id extends string, Name extends string, Emoji extends string, Shortcut extends string> { id: Id; name: Name; emoji: Emoji; shortcut: Shortcut; }
 
-/** The thirteen screens in the sidebar's order. desk/screens.ts holds the value, checked with `satisfies ScreenList`. */
+/** The fourteen screens in the sidebar's order: Swan Singer's own, and Compare, which is a window alone on the Mac. desk/screens.ts holds the value, checked with `satisfies ScreenList`. */
 export type ScreenList = readonly [
   ScreenRow<'arena', 'Arena', '🦢', 'Ctrl+1'>,
   ScreenRow<'dossier', 'Dossier', '🗂️', 'Ctrl+D'>,
@@ -26,6 +26,7 @@ export type ScreenList = readonly [
   ScreenRow<'chat', 'Chat', '💬', 'Ctrl+6'>,
   ScreenRow<'models', 'Models', '🧠', 'Ctrl+7'>,
   ScreenRow<'results', 'Results', '🏆', 'Ctrl+8'>,
+  ScreenRow<'compare', 'Compare', '🆚', 'Ctrl+E'>,
   ScreenRow<'notes', 'Notes', '📝', 'Ctrl+9'>,
 ];
 export type ScreenId = ScreenList[number]['id'];

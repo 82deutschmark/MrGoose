@@ -2,7 +2,7 @@
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
  * PURPOSE: The main window's half of Compare: finds the text of the two attempts that were picked and hands both whole to the Compare
- *          window, and checks an evidence file when the menu asks for it. When that window cannot start, this one says so.
+ *          window or the Compare screen, and checks an evidence file when the menu asks for it. When that window cannot start, this one says so.
  * SRP/DRY check: Pass - CompareModel.swift without its window, which is compare-window.store.ts. The check itself is evidence.ts.
  */
 import { Injectable, Injector, inject } from '@angular/core';
@@ -30,15 +30,18 @@ export class CompareStore implements SwanCompare {
   private asked = 0;
 
   async show(one: PastAttempt, two: PastAttempt): Promise<void> {
-    const mine = ++this.asked, [older, newer] = olderFirst(one, two);
+    const mine = ++this.asked;
     const opened = await this.bridge.compare.show({ state: 'working' });
     if ('problem' in opened) { await this.cannotOpen(opened.problem); return; }
-    const [first, second] = await Promise.all([this.sideOf(older), this.sideOf(newer)]);
+    const content = await this.read(one, two);
     if (mine !== this.asked) return;
-    const content: CompareContent = 'problem' in first ? { state: 'failed', sentence: first.problem }
-      : 'problem' in second ? { state: 'failed', sentence: second.problem } : { state: 'pair', first, second };
     const shown = await this.bridge.compare.show(content);
     if ('problem' in shown) await this.cannotOpen(shown.problem);
+  }
+
+  async read(one: PastAttempt, two: PastAttempt): Promise<CompareContent> {
+    const [first, second] = await Promise.all(olderFirst(one, two).map(attempt => this.sideOf(attempt)));
+    return 'problem' in first ? { state: 'failed', sentence: first.problem } : 'problem' in second ? { state: 'failed', sentence: second.problem } : { state: 'pair', first, second };
   }
 
   private async cannotOpen(text: string): Promise<void> {

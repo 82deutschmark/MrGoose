@@ -1,9 +1,9 @@
-/* Two things next to each other with equal room. In a narrow window one stands below the other, and each says which it is. */
+/* Two things next to each other with equal room. In a narrow window or pane one stands below the other, and each says which it is. */
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: start; }
 .side { min-width: 0; }
 .which { display: none; color: var(--swan-quiet); }
 
-@media (width < 680px) {
+@container pair (width < 680px) {
   .pair { grid-template-columns: minmax(0, 1fr); }
   .which { display: block; }
 }

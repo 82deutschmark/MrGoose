@@ -28,6 +28,7 @@ export interface ScreenFiles extends Record<ScreenId, ScreenFile<string, string,
   chat: ScreenFile<'chat', 'chat/chat.screen.ts', 'ChatScreen'>;
   models: ScreenFile<'models', 'models/models.screen.ts', 'ModelsScreen'>;
   results: ScreenFile<'results', 'results/results.screen.ts', 'ResultsScreen'>;
+  compare: ScreenFile<'compare', 'compare/compare.screen.ts', 'CompareScreen'>;
   notes: ScreenFile<'notes', 'notes/notes.screen.ts', 'NotesScreen'>;
   setUp: ScreenFile<'setUp', 'set-up/set-up.screen.ts', 'SetUpScreen'>;
 }

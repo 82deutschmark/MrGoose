@@ -584,9 +584,15 @@
   /** When Send was pressed last, by whomever. A window of the page that is open after that may be its question whether to
       send, so the picture answers none. Forgotten once QUESTION_TIME is over and no window is open. */
   let pressedAt = null;
+  /** The app pressed Send and saw no run. Its question can come at any time then, so nothing is forgotten until a run is seen
+      or the operator goes on in Chrome. */
+  let isUnclear = false;
   const QUESTION_TIME = 15000;
   const isAsked = () => pressedAt !== null && [...document.querySelectorAll(WINDOWS)].some(isSeen);
-  const forgetPress = () => { if (pressedAt !== null && performance.now() - pressedAt > QUESTION_TIME && !isAsked()) pressedAt = null; };
+  const forgetPress = async () => {
+    if (isUnclear && (await actions.glance()).running) isUnclear = false;
+    if (pressedAt !== null && !isUnclear && performance.now() - pressedAt > QUESTION_TIME && !isAsked()) pressedAt = null;
+  };
 
   /** Whether the words on a button, or the ones it has for screen readers, begin with one of these. A sign may stand before them. */
   const startsWith = (item, words) => [item.textContent, item.getAttribute('aria-label'), item.tagName === 'INPUT' ? item.value : '']
@@ -802,7 +808,7 @@
         box of one line. `asks`: it is refused because the page has a window open that may be asking about the send. */
     async wouldSend({ what, x, y, ctrl }) {
       holdShield({ stopped: false }, 5000);
-      forgetPress();
+      await forgetPress();
       if (what === 'point') {
         const target = elementAt(x, y), sends = wouldPress(target);
         return { sends, asks: sends && (isAsked() || wouldAnswer(target)) };
@@ -822,7 +828,11 @@
       return { stopped: mine.stopped, asks: mine.stopped && mine.asks === true };
     },
     /** Takes the shield away at once, because the operator goes on in Chrome itself. */
-    async unshield() { dropShield(); return {}; },
+    async unshield() {
+      dropShield();
+      if (isUnclear) { isUnclear = false; pressedAt = performance.now(); }
+      return {};
+    },
     /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. */
     async sent() {
       const isGone = async () => {
@@ -837,6 +847,8 @@
         if (await isGone()) return { set: true };
         await settle();
       }
+      pressedAt = performance.now();
+      isUnclear = true;
       return { set: false, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
     },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */

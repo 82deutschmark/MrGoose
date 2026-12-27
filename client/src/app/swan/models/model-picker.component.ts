@@ -2,8 +2,8 @@
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
  * PURPOSE: Who answers in one chat: a button with the model's name and, over it, a list one can search, with stars. The models with a star
- *          come first, then those on the operator's own machines, then Claude Code.
- * SRP/DRY check: Pass - ChatPicker.swift, without the OpenCode group. It stands in models/, because the list is that of the stores here;
+ *          come first, then those on the operator's own machines, then Claude Code, then OpenCode.
+ * SRP/DRY check: Pass - ChatPicker.swift. It stands in models/, because the list is that of the stores here;
  *          Chat only gives it the model and hears which one was picked.
  */
 import { Component, computed, inject, input, output, signal } from '@angular/core';
@@ -12,6 +12,7 @@ import { ButtonDirective } from '../kit/button.directive';
 import { IconComponent } from '../kit/icon.component';
 import { PopoverComponent } from '../kit/popover.component';
 import { ModelsStore } from './models.store';
+import { OpenCodeStateStore } from './opencode-state.store';
 import { isOnDisk, isSameModel, modelId } from './roles';
 import { ServersStore } from './servers.store';
 import { SpinnerComponent } from './spinner.component';
@@ -32,6 +33,11 @@ const folded = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu
           <input type="search" placeholder="Find an assistant" aria-label="Find an assistant" autocomplete="off" spellcheck="false" [value]="query()" (input)="query.set($any($event.target).value)" />
           @if (servers.refreshing()) { <swan-spinner label="Looking" /> } @else { <button swanButton look="plain" type="button" aria-label="Refresh" title="Refresh" (click)="refresh()"><swan-icon name="refresh" /></button> }
         </div>
+        @if (openCodeNote(); as note) {
+          <div class="note"><span>{{ note }}</span>
+            @if (canStart()) { <button swanButton type="button" [disabled]="openCode.starting()" (click)="openCode.start()">{{ openCode.starting() ? 'Starting…' : 'Start OpenCode' }}</button> }
+          </div>
+        }
         <div class="list">
           @for (group of groups(); track group.title) {
             <h3>{{ group.title }}</h3>
@@ -59,6 +65,8 @@ const folded = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu
     .picker { display: flex; flex-direction: column; height: 100%; }
     .top { display: flex; flex: none; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--swan-line); }
     .top input { flex: 1; }
+    .note { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--swan-line); color: var(--swan-quiet); }
+    .note span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .list { flex: 1; min-height: 0; padding: 4px 10px 10px; overflow: auto; }
     h3 { padding: 8px 0 3px; color: var(--swan-quiet); font-size: 11px; }
     .line { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--swan-line); }
@@ -78,27 +86,36 @@ export class ModelPickerComponent {
   readonly picked = output<ModelChoice>();
   protected readonly models = inject(ModelsStore);
   protected readonly servers = inject(ServersStore);
+  protected readonly openCode = inject(OpenCodeStateStore);
   protected readonly isOpen = signal(false);
   protected readonly query = signal('');
+
+  protected readonly canStart = computed(() => { const now = this.openCode.state(); return now?.state === 'off' && now.canStart; });
+  /** Nothing is said to those who have no OpenCode. */
+  protected readonly openCodeNote = computed(() => this.openCode.problem() ?? (this.canStart() ? 'OpenCode is not running.' : null));
 
   protected readonly groups = computed(() => {
     const words = folded(this.query()).split(/\s+/).filter(Boolean), stars = this.models.stars(), chosen = this.chosen();
     const onDisk = new Set(this.servers.all().filter(one => isOnDisk(one.model)).map(one => modelId(one.choice)));
     const found = this.models.choices().map(choice => ({
       choice, id: modelId(choice), isStarred: stars.has(modelId(choice)), isChosen: isSameModel(choice, chosen),
-      source: choice.route.kind === 'claude' ? 'Through your Claude sign-in' : onDisk.has(modelId(choice)) ? `${choice.source}, on disk, loads when you ask` : choice.source,
+      source: choice.route.kind === 'claude' ? 'Through your Claude sign-in' : choice.route.kind === 'openCode' ? this.openCode.find(choice)?.detail ?? choice.source : onDisk.has(modelId(choice)) ? `${choice.source}, on disk, loads when you ask` : choice.source,
     })).filter(({ choice }) => words.every(word => folded(`${choice.name} ${choice.model} ${choice.source}`).includes(word)));
     return [
       { title: 'Starred', models: found.filter(one => one.isStarred) },
       { title: 'Your Machines', models: found.filter(one => !one.isStarred && one.choice.route.kind === 'server') },
       { title: 'Your Subscriptions', models: found.filter(one => !one.isStarred && one.choice.route.kind === 'claude') },
+      { title: 'OpenCode', models: found.filter(one => !one.isStarred && one.choice.route.kind === 'openCode') },
     ].filter(group => group.models.length);
   });
 
   protected toggle(): void {
     this.isOpen.update(isOpen => !isOpen);
     this.query.set('');
-    if (this.isOpen() && !this.models.choices().length) this.refresh();
+    if (!this.isOpen()) return;
+    if (!this.models.choices().length) this.refresh();
+    // it may have been opened since the last look
+    else if (this.openCode.state()?.state !== 'ready') void this.openCode.refresh();
   }
   protected refresh(): void { void this.models.refresh(); }
 

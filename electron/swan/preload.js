@@ -53,7 +53,7 @@ if (process.argv.includes('--mrgoose-swan')) {
     // the operator's own press of the app's Send button, and nothing else (docs/swan-layout-contracts.md, section 5)
     send: { press: call('send:press') },
     models: {
-      claude: call('models:claude'), servers: call('models:servers'), add: call('models:add'), remove: call('models:remove'), setKey: call('models:setKey'),
+      claude: call('models:claude'), openCode: call('models:openCode'), startOpenCode: call('models:startOpenCode'), servers: call('models:servers'), add: call('models:add'), remove: call('models:remove'), setKey: call('models:setKey'),
       look: call('models:look'), load: call('models:load'), stopLoading: call('models:stopLoading'), unload: call('models:unload'), start: call('models:start'),
       network: call('models:network'), searchComputer: call('models:searchComputer'), ask: call('models:ask'), stop: call('models:stop'), onPart: listen('models:part'),
     },

@@ -13,7 +13,13 @@ export const PRESENCE_WORDS: Record<Presence, string> = { there: 'ready to ask',
 
 export const USUAL_SAMPLING: Sampling = { temperature: 1.2, topP: 1 };
 
-export function modelId({ route, model }: ModelChoice): ModelId { return route.kind === 'claude' ? `claude|${model}` : `server|${route.url}|${model}`; }
+export function modelId({ route, model }: ModelChoice): ModelId {
+  switch (route.kind) {
+    case 'claude': return `claude|${model}`;
+    case 'server': return `server|${route.url}|${model}`;
+    case 'openCode': return `openCode|${route.provider}|${model}`;
+  }
+}
 export function isSameModel(one: ModelChoice | null, other: ModelChoice | null): boolean { return !!one && !!other && modelId(one) === modelId(other); }
 
 /** Has to be loaded before it answers. A server that does not say, such as one with a single model, counts as having it loaded. */

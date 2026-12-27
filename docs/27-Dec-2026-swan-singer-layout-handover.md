@@ -40,7 +40,7 @@ The plan is `27-Dec-2026-swan-singer-layout-plan.md`; the rules for the code are
 
 1. No find bar in text boxes. No Send in the More menu, on purpose.
 2. Tab, dead keys and input methods do not pass through the live picture.
-3. Claude in Chat takes no pictures and no temperature. OpenCode, Codex and Gemini are not there, nor is Swan Singer's helper program.
+3. Claude in Chat takes no pictures and no temperature. OpenCode is there since section 7; Codex and Gemini are not, nor is Swan Singer's helper program.
 4. Some shortcuts work only on their own screen. Library undo works only on its screen.
 5. A failed save at quit is only logged.
 
@@ -57,3 +57,10 @@ The plan is `27-Dec-2026-swan-singer-layout-plan.md`; the rules for the code are
 2. Submit button beside Send (`submit-button.component.ts`, page call `handIn`): hands in every finished run on the page for judging and answers the page's "Submit for judging?".
 3. The picture on one screen fills its pane. The page gets that size inside Chrome, because Windows keeps a window no taller than the screen.
 4. Batch and Send were used once each on the tutorial. A plain chat, which has no form element, can be read and sent. Models the Arena has closed are left out of a batch and named.
+
+## 7. OpenCode in Chat, 27-Dec-2026
+
+1. The model picker, the role menus, the Models screen and Set Up list OpenCode's models. How it works is in `docs/swan-layout-contracts.md`, section 11 point 8.
+2. Only models that add nothing to a bill are offered: the OpenCode Go plan, OpenCode's free ones, and the operator's own machines. The Models screen says how many are left out.
+3. When OpenCode is off, "Start OpenCode" starts its background service.
+4. Written on the branch `claude-macmini/swan-opencode-models` and not built or tested yet. To check first: that an answer grows word by word, that Stop works, and that no "MrGoose chat" stays in OpenCode's list.

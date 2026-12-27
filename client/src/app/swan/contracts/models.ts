@@ -3,8 +3,9 @@
  * Date: 27-Dec-2026
  * PURPOSE: Which model answers and how an answer arrives, for Chat, the Ask a Model drawer, Dossier and Scripts, and what
  *          the main process says about models. They come from the operator's Claude Code, asked a plain question without
- *          tools (electron/swan/claude-plain.cjs), or from servers on the operator's own computers
- *          (electron/swan/models.cjs). There is no route to a paid API. The calls themselves are ModelsBridge in bridge.ts.
+ *          tools (electron/swan/claude-plain.cjs), from servers on the operator's own computers
+ *          (electron/swan/models.cjs), or from the operator's OpenCode, for what it offers without a bill for each word
+ *          (electron/swan/opencode-plain.cjs). There is no route to a paid API. The calls themselves are ModelsBridge in bridge.ts.
  * SRP/DRY check: Pass - types only. ClaudeModel and ClaudeStatus in app/models.ts belong to the standard chat, which
  *          gives Claude tools; this layout never asks that way.
  */
@@ -12,17 +13,18 @@ import type { Signal } from '@angular/core';
 import type { Answer, Done } from './result';
 
 /** `url`: the server's address in small letters, 127.0.0.1 for localhost, "/v1" at the end and no slash after it.
- *  These two are all there is. Main refuses every other kind, and there is no usual one to fall back to. */
-export type ModelRoute = { kind: 'claude' } | { kind: 'server'; url: string };
-/** "claude|{model}" or "server|{url}|{model}". */
+ *  `provider`: OpenCode's own name for where the model is.
+ *  These three are all there is. Main refuses every other kind, and there is no usual one to fall back to. */
+export type ModelRoute = { kind: 'claude' } | { kind: 'server'; url: string } | { kind: 'openCode'; provider: string };
+/** "claude|{model}", "server|{url}|{model}" or "openCode|{provider}|{model}". */
 export type ModelId = string;
-export interface ModelChoice { route: ModelRoute; /** for Claude "default" or an id from ClaudeState */ model: string; name: string; /** "Claude Code" or the server's name */ source: string; }
+export interface ModelChoice { route: ModelRoute; /** for Claude "default" or an id from ClaudeState */ model: string; name: string; /** "Claude Code", the server's name, or what OpenCode calls the provider */ source: string; }
 
 /** One setting for all models; main fits it to each. A server: a level it lacks becomes its first one that is not off, and an off
  *  it cannot do becomes automatic. Claude: automatic sends no effort, low, medium and high send their own, and off, which is
- *  never offered for Claude, goes out as low. */
+ *  never offered for Claude, goes out as low. OpenCode: the model's own level that comes nearest, or none when it has none. */
 export type Thinking = 'automatic' | 'off' | 'low' | 'medium' | 'high';
-/** Only servers take these. Claude Code has no way to set them: they are left out, and the answer's end says so (`sampled` false). */
+/** Only servers take these. Claude Code and OpenCode have no way to set them: they are left out, and the answer's end says so (`sampled` false). */
 export interface Sampling { /** 0 to 2 */ temperature: number; /** 0.01 to 1 */ topP: number; }
 
 // ── what main knows about models ──
@@ -46,6 +48,14 @@ export type ClaudeState =
   | { state: 'ready'; version: string; /** "default", named "Claude Code, your subscription", is first */ models: { id: string; name: string }[] }
   | { state: 'not-installed' } | { state: 'signed-out'; version: string } | { state: 'other-sign-in'; version: string };
 
+/** `why` it is offered: part of the plan with a fixed price, free at OpenCode, or on a computer of the operator's own. */
+export interface OpenCodeModel {
+  id: string; provider: string; name: string; /** what OpenCode calls the provider */ source: string; why: 'plan' | 'free' | 'own';
+  /** none when the model has no levels that this layout knows */ thinking: Thinking[]; /** it takes pictures */ pictures: boolean;
+}
+/** `leftOut`: how many models are not offered because asking them could cost money. `canStart`: its program was found. */
+export type OpenCodeState = { state: 'ready'; version: string; models: OpenCodeModel[]; leftOut: number } | { state: 'off'; canStart: boolean };
+
 /** What goes to a model. The store has put the attachments before the words and joined two messages in a row from one side. */
 export interface PlainMessage { role: 'user' | 'assistant'; text: string; /** names from PicturesBridge.save */ pictures?: ChatPicture[]; }
 export interface ModelQuestion {
@@ -65,7 +75,7 @@ export type AttachmentKind = 'brief' | 'boxes' | 'result' | 'page';
 export interface ChatAttachment { kind: AttachmentKind; name: string; text: string; }
 /** `file`: its name under data/swan/pictures; the bytes come from PicturesBridge.read. `name`: what the operator's file was called. */
 export interface ChatPicture { file: string; name: string; }
-/** No tools: neither way of asking has any, so an answer never lists one. */
+/** No tools: no way of asking has any, so an answer never lists one. */
 export interface ChatMessage {
   id: string; role: 'user' | 'assistant'; text: string; reasoning: string;
   problem?: string; speaker?: string; byFallback?: boolean; passedOver?: string; /** tokens a second */ speed?: number;
@@ -82,7 +92,7 @@ export type AnswerPart =
   | { type: 'thinking'; text: string }
   /** Only from a server that says it. Never worked out here. */
   | { type: 'speed'; tokensPerSecond: number }
-  /** `sampled`: the sampling asked for was used. False with Claude, after a server refused it, and when none was asked for. */
+  /** `sampled`: the sampling asked for was used. False with Claude and OpenCode, after a server refused it, and when none was asked for. */
   | { type: 'end'; outcome: 'complete' | 'stopped' | 'failed'; problem?: string; sampled: boolean };
 
 export interface AskRequest {

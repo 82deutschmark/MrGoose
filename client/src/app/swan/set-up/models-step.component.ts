@@ -1,16 +1,18 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
- * PURPOSE: Step 2 of Set Up: Claude Code and the operator's own servers, each with how it stands and the one thing that helps.
- * SRP/DRY check: Pass - ModelsStep and ServerLine in SetupView.swift, with Claude Code's line above them. States and starting are models/.
+ * PURPOSE: Step 2 of Set Up: Claude Code, OpenCode and the operator's own servers, each with how it stands and the one thing that helps.
+ * SRP/DRY check: Pass - ModelsStep and ServerLine in SetupView.swift, with the lines of Claude Code and OpenCode above them. States and starting are models/.
  */
 import { Component, computed, inject, signal } from '@angular/core';
 import { SWAN_BRIDGE, SWAN_DESK, SWAN_SHELL } from '../desk/tokens';
 import { ButtonDirective } from '../kit/button.directive';
+import { EMOJI } from '../kit/emoji';
 import { NameLabelComponent } from '../kit/name-label.component';
 import { ProblemBarComponent } from '../kit/problem-bar.component';
 import { ClaudeStateStore, claudeWords } from '../models/claude-state.store';
 import { ModelsStore } from '../models/models.store';
+import { OpenCodeStateStore, openCodeWords } from '../models/opencode-state.store';
 import { ServersStore, type SeenState } from '../models/servers.store';
 import { SetUpStepComponent } from './set-up-step.component';
 
@@ -30,7 +32,7 @@ export function serverWords(state: SeenState, isHere: boolean): string {
   imports: [ButtonDirective, NameLabelComponent, ProblemBarComponent, SetUpStepComponent],
   template: `
     <swan-set-up-step [number]="2" emoji="🧠" title="Connect your models" [isDone]="models.choices().length > 0">
-      <p>Chat, the model under the Arena's boxes and Translate use your own Claude Code sign-in or models on your own machines. LM Studio on this computer is the easiest start.</p>
+      <p>Chat, the model under the Arena's boxes and Translate use your own Claude Code sign-in, your OpenCode or models on your own machines. LM Studio on this computer is the easiest start.</p>
       <div class="line">
         <swan-name-label emoji="🎻" text="Claude Code" /><span class="state">{{ words(claude.state()) }}</span>
         @switch (claude.state()?.state) {
@@ -38,6 +40,10 @@ export function serverWords(state: SeenState, isHere: boolean): string {
           @case ('signed-out') { <button swanButton type="button" (click)="claude.setUp('signin')">Sign In…</button> }
           @case ('other-sign-in') { <button swanButton type="button" title="Claude Code is signed in, but not with a subscription this app knows, so asking it could cost money. No model of it is offered." (click)="claude.setUp('signin')">Sign In…</button> }
         }
+      </div>
+      <div class="line">
+        <swan-name-label [emoji]="openCodeEmoji" text="OpenCode" /><span class="state">{{ openCodeWords(openCode.state()) }}</span>
+        @if (canStartOpenCode()) { <button swanButton type="button" [disabled]="openCode.starting()" (click)="openCode.start()">{{ openCode.starting() ? 'Starting…' : 'Start OpenCode' }}</button> }
       </div>
       @for (line of lines(); track line.server.url) {
         <div class="line">
@@ -49,7 +55,7 @@ export function serverWords(state: SeenState, isHere: boolean): string {
         </div>
       } @empty { @if (!servers.isKnown()) { <p>Checking…</p> } }
       @if (more() > 0) { <p>And {{ more() }} more, on the Models screen.</p> }
-      <swan-problem-bar [text]="linkProblem() ?? claude.problem() ?? servers.problem()" />
+      <swan-problem-bar [text]="linkProblem() ?? claude.problem() ?? openCode.problem() ?? servers.problem()" />
       <div class="line">
         <button swanButton type="button" [disabled]="looking()" (click)="look()">{{ looking() ? 'Looking…' : 'Look Again' }}</button>
         <button swanButton type="button" (click)="toModels()">Add Another Machine…</button>
@@ -69,10 +75,14 @@ export class ModelsStepComponent {
   protected readonly models = inject(ModelsStore);
   protected readonly servers = inject(ServersStore);
   protected readonly claude = inject(ClaudeStateStore);
+  protected readonly openCode = inject(OpenCodeStateStore);
   private readonly bridge = inject(SWAN_BRIDGE);
   private readonly desk = inject(SWAN_DESK);
   private readonly shell = inject(SWAN_SHELL);
   protected readonly words = claudeWords;
+  protected readonly openCodeWords = openCodeWords;
+  protected readonly openCodeEmoji = EMOJI.openCode;
+  protected readonly canStartOpenCode = computed(() => { const now = this.openCode.state(); return now?.state === 'off' && now.canStart; });
   protected readonly studio = GET_STUDIO;
   protected readonly looking = signal(false);
   protected readonly linkProblem = signal<string | null>(null);

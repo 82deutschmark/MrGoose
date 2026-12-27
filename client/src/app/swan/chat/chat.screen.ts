@@ -85,7 +85,7 @@ export class ChatScreen {
   protected readonly hint = computed(() => {
     if (!this.chat.picked()) {
       return !this.models.choices().length && !this.servers.refreshing()
-        ? 'First you need an assistant: a program that runs models, such as LM Studio, or your own Claude Code. Look under Models.' : 'Pick an assistant below the message box.';
+        ? 'First you need an assistant: a program that runs models, such as LM Studio, your OpenCode, or your own Claude Code. Look under Models.' : 'Pick an assistant below the message box.';
     }
     const scenario = this.chat.scenario();
     return scenario ? `${scenario.name}: say what you want in the boxes. The assistant sees the page, knows every marker, and fills them in. Then press Send, on the page or under Write.` : 'This chat is not about a scenario.';

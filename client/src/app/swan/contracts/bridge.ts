@@ -11,7 +11,7 @@
 import type { PageCallInput, PageCallName, PageCallPin, PageCallValue, ScenarioPin, SwanTabId, TabPin } from './arena-calls';
 import type { PastAttempt, RunDetail } from './arena-types';
 import type { DocumentName, DocumentRead, SwanDocuments } from './documents';
-import type { AnswerPart, ClaudeState, ModelQuestion, ModelServer, NetworkComputer, ServerState } from './models';
+import type { AnswerPart, ClaudeState, ModelQuestion, ModelServer, NetworkComputer, OpenCodeState, ServerState } from './models';
 import type { Answer, Done, IsoDate, Unsubscribe } from './result';
 
 // ── layout ──
@@ -172,14 +172,18 @@ export interface SendBridge {
 // ── models ──
 
 /**
- * Claude Code and the servers on the operator's own computers, both asked by the main process. It holds the list of servers
+ * Claude Code, OpenCode and the servers on the operator's own computers, all asked by the main process. It holds the list of servers
  * and their keys (safeStorage) in data/swan/model-servers.json. No call ever gives a key back, and no sentence holds one.
  * Only addresses on the operator's own computers and network are taken (map-chat-models.md, G1), checked again at each
- * question; a redirect is refused. Built in electron/swan/models.cjs and electron/swan/claude-plain.cjs.
+ * question; a redirect is refused. Built in electron/swan/models.cjs, claude-plain.cjs and opencode-plain.cjs.
  */
 export interface ModelsBridge {
   /** Asks Claude Code itself; no model is asked. Read again at each call. */
   claude(): Promise<Answer<ClaudeState>>;
+  /** Asks the OpenCode service on this computer for its models; no model is asked. One that is off is a value, not a problem. */
+  openCode(): Promise<Answer<OpenCodeState>>;
+  /** Starts that service, which stays on after this app closes. Answers with how it stands then. */
+  startOpenCode(): Promise<Answer<OpenCodeState>>;
   servers(): Promise<Answer<{ servers: ModelServer[] }>>;
   /** `key` left out for none. Takes an address as it was typed. */
   add(request: { url: string; name: string; key?: string }): Promise<Answer<{ servers: ModelServer[] }>>;

@@ -12,6 +12,7 @@ import { MenuComponent } from '../kit/menu.component';
 import { NameLabelComponent } from '../kit/name-label.component';
 import { CLAUDE_SOURCE, ClaudeStateStore } from './claude-state.store';
 import { ModelsStore } from './models.store';
+import { OpenCodeStateStore } from './opencode-state.store';
 import { ROLE_NAMES } from './role-button.component';
 import { PRESENCE_WORDS, isOnDisk, isSameModel, modelId } from './roles';
 import { ServersStore } from './servers.store';
@@ -32,6 +33,7 @@ export class RoleMenuComponent {
   private readonly models = inject(ModelsStore);
   private readonly servers = inject(ServersStore);
   private readonly claude = inject(ClaudeStateStore);
+  private readonly openCode = inject(OpenCodeStateStore);
   protected readonly name = computed(() => ROLE_NAMES[this.role()]);
   protected readonly emoji = computed(() => EMOJI[this.role()]);
 
@@ -44,6 +46,7 @@ export class RoleMenuComponent {
   private readonly groups = computed(() => [
     { name: CLAUDE_SOURCE, models: this.claude.choices().map(choice => ({ choice, label: choice.name })) },
     ...this.servers.servers().map(server => ({ name: server.name, models: this.servers.choicesOf(server).map(({ choice, model }) => ({ choice, label: isOnDisk(model) ? `${choice.name} (on disk)` : choice.name })) })),
+    ...this.openCode.groups().map(({ name, models }) => ({ name: `OpenCode, ${name}`, models: models.map(({ choice }) => ({ choice, label: choice.name })) })),
   ].filter(group => group.models.length));
 
   protected readonly shown = computed(() => {

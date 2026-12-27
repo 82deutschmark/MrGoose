@@ -1,7 +1,7 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
- * PURPOSE: The Models screen, Ctrl+7: Claude Code, then every server with its models in one table, the ones that are off last, then adding
+ * PURPOSE: The Models screen, Ctrl+7: Claude Code, OpenCode, then every server with its models in one table, the ones that are off last, then adding
  *          a server and looking on Tailscale. Opening it asks every server again; Ctrl+R does too. No model is asked here.
  * SRP/DRY check: Pass - places the panels. Ported from ModelsView.swift; the state is in the stores of models/.
  */
@@ -13,6 +13,7 @@ import { ProblemBarComponent } from '../kit/problem-bar.component';
 import { AddServerComponent } from './add-server.component';
 import { ClaudePanelComponent } from './claude-panel.component';
 import { ModelsStore } from './models.store';
+import { OpenCodePanelComponent } from './opencode-panel.component';
 import { ServerPanelComponent } from './server-panel.component';
 import { ServersStore } from './servers.store';
 import { SpinnerComponent } from './spinner.component';
@@ -20,7 +21,7 @@ import { TailscalePanelComponent } from './tailscale-panel.component';
 
 @Component({
   selector: 'swan-models-screen',
-  imports: [AddServerComponent, ButtonDirective, ClaudePanelComponent, IconComponent, ProblemBarComponent, ServerPanelComponent, SpinnerComponent, TailscalePanelComponent],
+  imports: [AddServerComponent, ButtonDirective, ClaudePanelComponent, IconComponent, OpenCodePanelComponent, ProblemBarComponent, ServerPanelComponent, SpinnerComponent, TailscalePanelComponent],
   template: `
     <header>
       <h1>Models</h1>
@@ -30,6 +31,7 @@ import { TailscalePanelComponent } from './tailscale-panel.component';
     <swan-problem-bar [text]="servers.problem()" />
     <div class="list">
       <swan-claude-panel />
+      <swan-opencode-panel />
       @for (server of ordered(); track server.url) { <swan-server-panel [server]="server" /> }
       <swan-add-server />
       <swan-tailscale-panel />

@@ -4,9 +4,9 @@
  * Date: 27-Dec-2026
  * PURPOSE: Everything the Swan layout does with models: the servers and their models, and one answer from a line of up to three.
  *          The first in line is asked; the next only when the one before failed before its first word, so two models never mix
- *          in one answer. There are two kinds of route, Claude Code by subscription and a server from the own list. Every other
- *          one is refused and there is no usual one. Answers ModelsBridge of bridge.ts. Ported from Answering.swift.
- * SRP/DRY check: Pass - the pieces are server-list, server-models, server-answer, own-computers, claude-plain and pictures. MrGoose's own
+ *          in one answer. There are three kinds of route: Claude Code by subscription, a server from the own list, and OpenCode for
+ *          what it offers without a bill for each word. Every other one is refused and there is no usual one. Answers ModelsBridge of bridge.ts. Ported from Answering.swift.
+ * SRP/DRY check: Pass - the pieces are server-list, server-models, server-answer, own-computers, claude-plain, opencode-plain and pictures. MrGoose's own
  *          paid routes are in other files and are not used here.
  */
 const { fail, toProblem } = require('./problem.cjs');
@@ -15,6 +15,8 @@ const { Loader, modelsOn, isServer } = require('./server-models.cjs');
 const { answerFrom } = require('./server-answer.cjs');
 const { OwnComputers } = require('./own-computers.cjs');
 const { ClaudePlain } = require('./claude-plain.cjs');
+const { OpenCodePlain } = require('./opencode-plain.cjs');
+const { OpenCodeService } = require('./opencode-service.cjs');
 const { Pictures } = require('./pictures.cjs');
 
 const REQUEST = /^[0-9a-f-]{36}$/i;
@@ -35,10 +37,11 @@ function checked({ requestId, line, messages, thinking, sampling } = {}) {
   if (line.length > 3 || !THINKING.has(thinking)) throw fail(UNCLEAR);
   const choices = line.map(choice => {
     if (![choice?.model, choice?.name, choice?.source].every(isText) || !choice.model) throw fail(UNCLEAR);
-    const { kind, url } = choice.route ?? {}, { model, name, source } = choice;
+    const { kind, url, provider } = choice.route ?? {}, { model, name, source } = choice;
     if (kind === 'claude') return { route: { kind }, model, name, source };
     if (kind === 'server' && isText(url)) return { route: { kind, url }, model, name, source };
-    throw fail('That is neither Claude Code nor a server of your own, so nothing was asked.');
+    if (kind === 'openCode' && isText(provider) && provider) return { route: { kind, provider }, model, name, source };
+    throw fail('That is neither Claude Code, OpenCode nor a server of your own, so nothing was asked.');
   });
   if (!Array.isArray(messages) || !messages.length || messages.at(-1)?.role !== 'user') throw fail(UNCLEAR);
   const turns = messages.map(message => {
@@ -52,15 +55,19 @@ function checked({ requestId, line, messages, thinking, sampling } = {}) {
 }
 
 class Models {
-  #servers; #computers; #claude; #pictures; #emit;
+  #servers; #computers; #claude; #openCode; #pictures; #emit;
   #loader = new Loader();
   #answers = new Map();
+  /** The same answers as promises, for the end of the app. */
+  #runs = new Set();
   /** Who waits for a load, by server and model. */
   #waits = new Map();
 
-  constructor({ servers, computers, claude, pictures, emit }) { this.#servers = servers; this.#computers = computers; this.#claude = claude; this.#pictures = pictures; this.#emit = emit; }
+  constructor({ servers, computers, claude, openCode, pictures, emit }) { this.#servers = servers; this.#computers = computers; this.#claude = claude; this.#openCode = openCode; this.#pictures = pictures; this.#emit = emit; }
 
   claude() { return this.#claude.state(); }
+  openCode() { return this.#openCode.state(); }
+  startOpenCode() { return this.#openCode.start(); }
 
   async servers() { return { servers: await this.#servers.all() }; }
   async add(request) { await this.#servers.add(request); return this.servers(); }
@@ -142,7 +149,10 @@ class Models {
     if (this.#answers.has(request.requestId)) throw fail('That question is being answered already.');
     const stop = new AbortController();
     this.#answers.set(request.requestId, stop);
-    setImmediate(() => void this.#run(request, stop.signal).finally(() => this.#answers.delete(request.requestId)));
+    setImmediate(() => {
+      const run = this.#run(request, stop.signal).finally(() => { this.#answers.delete(request.requestId); this.#runs.delete(run); });
+      this.#runs.add(run);
+    });
     return { done: true };
   }
 
@@ -153,6 +163,9 @@ class Models {
     for (const stop of this.#answers.values()) stop.abort();
     this.#loader.stopAll();
   }
+
+  /** Resolves when no answer is under way. */
+  async idle() { await Promise.allSettled([...this.#runs]); }
 
   async #run({ requestId, line, messages, thinking, sampling }, signal) {
     const say = part => this.#emit({ requestId, part });
@@ -183,6 +196,10 @@ class Models {
       await this.#claude.answer({ model, messages, thinking, signal, say });
       return { sampled: false };
     }
+    if (route.kind === 'openCode') {
+      await this.#openCode.answer({ provider: route.provider, model, messages, thinking, signal, say });
+      return { sampled: false };
+    }
     const server = await this.#servers.forRequest(route.url);
     const { copy, levels } = await this.#loader.ready(server, model, { signal, loading });
     return answerFrom(server, { model: copy, levels, messages, thinking, sampling, signal, say, pictureAddress: file => this.#pictures.address(file) });
@@ -192,10 +209,18 @@ class Models {
 function register({ handle, emit, folder, whenOff, beforeQuit, claude }) {
   const computers = new OwnComputers();
   const servers = new ServerList({ folder, safeStorage: () => require('electron').safeStorage, here: () => computers.here() });
-  const models = new Models({ servers, computers, claude: new ClaudePlain({ bridge: claude, folder }), pictures: new Pictures({ folder }), emit: value => emit('models', 'part', value) });
+  const pictures = new Pictures({ folder });
+  const openCode = new OpenCodePlain({ service: new OpenCodeService({ invocation: (file, args) => claude.invocation(file, args) }), pictureAddress: file => pictures.address(file) });
+  const models = new Models({ servers, computers, claude: new ClaudePlain({ bridge: claude, folder }), openCode, pictures, emit: value => emit('models', 'part', value) });
   whenOff(() => models.stopAll());
-  beforeQuit(() => { models.stopAll(); return servers.idle(); });
-  for (const name of ['claude', 'servers', 'add', 'remove', 'setKey', 'look', 'load', 'stopLoading', 'unload', 'start', 'network', 'searchComputer', 'ask', 'stop'])
+  beforeQuit(async () => {
+    models.stopAll();
+    // an answer that was just stopped only then begins to clear up after itself
+    await new Promise(resolve => setImmediate(resolve));
+    await Promise.all([servers.idle(), models.idle(), openCode.idle()]);
+    await openCode.idle();
+  });
+  for (const name of ['claude', 'openCode', 'startOpenCode', 'servers', 'add', 'remove', 'setKey', 'look', 'load', 'stopLoading', 'unload', 'start', 'network', 'searchComputer', 'ask', 'stop'])
     handle('models', name, request => models[name](request));
 }
 

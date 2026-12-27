@@ -23,6 +23,7 @@ const REST = 10 * 60 * 1000;
 const NOT_SAMPLED = {
   server: ", at its server's own settings because it refused the temperature",
   claude: ', at its own settings, because Claude Code takes no temperature',
+  openCode: ', at its own settings, because OpenCode takes no temperature',
 };
 
 /** What came back for one card, when it was not a translation. */

@@ -42,7 +42,7 @@ Out:
    11b. Claude's models may be main, fallback and translator. Without a model server on the operator's own computers there would otherwise be none.
    11c. Claude is offered only when Claude Code is signed in with a subscription. Variables that could point it to a paid key or another provider are removed first. What the sign-in check reports for a subscription still has to be tried.
    11d. Model servers on the operator's own computers are reached from the main process, with keys in protected storage. Public addresses are refused.
-   11e. OpenCode, Codex and Gemini are left out, because OpenCode can reach providers that cost money.
+   11e. Codex and Gemini are left out. OpenCode was too, because it can reach providers that cost money; it was added later for its models that do not (contracts, section 11 point 8).
    11f. With Claude, "Off" is not offered for thinking, and pictures are refused.
    11g. Compare is a window of its own. Set Up is a panel.
    11h. This part is built before Dossier, Scripts and the assistant drawer, which need it.
@@ -96,7 +96,7 @@ Out:
 3. A text box changes carriage returns to line feeds once something is typed in it.
 4. QR, Aztec and barcode patterns may differ while holding the same text.
 5. Models used through Claude Code take no temperature or top p, so the translator loses its looser word choices. They report no tokens a second and take no pictures here.
-6. OpenCode, Codex and Gemini are not offered in Chat.
+6. Codex and Gemini are not offered in Chat. OpenCode is, without the models that bill each word.
 7. Set Up's assistant step gives MrGoose's own MCP command. Swan Singer's helper program is not ported.
 
 ## 8. Verification

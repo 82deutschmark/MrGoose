@@ -178,7 +178,7 @@ The order is that of `ScreenList`. `desk/screens.ts` holds the value.
 
 ## 11. Models
 
-1. The client asks only through `SwanModels.ask`, and that only through `models.ask`. Main takes two kinds of route, Claude and a server from its own list, and refuses all else. Nothing here uses `OpenRouterClient`, `KeyStore`, `backend.organizerChat` or `window.mrgoose.claude.send`. A test fails when a file under `swan/` or `electron/swan/` names one of them.
+1. The client asks only through `SwanModels.ask`, and that only through `models.ask`. Main takes three kinds of route, Claude, a server from its own list and OpenCode (point 8), and refuses all else. Nothing here uses `OpenRouterClient`, `KeyStore`, `backend.organizerChat` or `window.mrgoose.claude.send`. A test fails when a file under `swan/` or `electron/swan/` names one of them.
 2. Servers follow map-chat-models.md, G1 to G3, without servers from OpenCode's settings: private addresses only, checked when added and at each question, no redirects, keys with `safeStorage` as in `electron/secure-key.js`, and "(your key)" in place of the key in every sentence. When `safeStorage` is not available, a key is refused and not written down in the open.
 3. `claude-plain.cjs` asks a plain question, as in map-chat-models.md, G5.
    3a. It uses `find`, `invocation` and `kill` of the existing bridge and its `createParser`, and changes nothing in it. It does not use `send`.
@@ -190,6 +190,13 @@ The order is that of `ScreenList`. `desk/screens.ts` holds the value.
 5. Pictures with Claude: when the last question has one, Claude is passed over with "Claude Code gets text only here. Pick a model of your own, or take the pictures out." Pictures of earlier questions go as "[A picture was here: {name}]". When Claude is the only one in the line, Chat says the sentence before it sends, and keeps the box as it is.
 6. Claude takes no temperature and no top p. `sampled` is then false, and Scripts says ", at its server's own settings because it refused the temperature" for a server, and ", at its own settings, because Claude Code takes no temperature" for Claude (new words).
 7. Main stops every answer that is under way when the layout is turned off, the page loads again or the app closes.
+8. OpenCode (`opencode-service.cjs`, `opencode-plain.cjs`), ported from `OpenCodeClient.swift` and `OpenCodeRun.swift`, against the v2 API of OpenCode 2.6.6.
+   8a. Only the service on this computer is asked. Its address and password are read fresh from OpenCode's own `service.json` for each call, never kept and never shown.
+   8b. Offered are the models of the provider `opencode-go`, those of `opencode` with a price of zero, and those whose address is private (`isPrivate`). Every other one could bill each word: it is counted, not offered, and refused again right before a question. This is stricter than Swan Singer, which lists them with a mark.
+   8c. Each question gets a session of its own in an empty folder outside every project, with all tools refused, and the session is deleted afterwards. The app waits for that when it closes.
+   8d. The answer is read again every 0.4 seconds, and only what is new is passed on. Limits as with Claude: 10 minutes and 200,000 characters.
+   8e. Pictures of the last question go along when the model takes them. There is no temperature and no top p, so `sampled` is false.
+   8f. A thinking level goes out as the model's own nearest one; "Off" as `none`, `minimal` or `low`.
 
 ## 12. Ask Google on Scripts
 

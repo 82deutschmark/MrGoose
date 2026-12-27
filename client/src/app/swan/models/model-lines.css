@@ -1,8 +1,8 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
- * PURPOSE: The columns of the table of models, the same under every server and under Claude Code, so that they line up.
- * SRP/DRY check: Pass - shared by server-models.component.ts and claude-panel.component.ts.
+ * PURPOSE: The columns of the table of models, the same under every server, Claude Code and OpenCode, so that they line up.
+ * SRP/DRY check: Pass - shared by server-models, claude-panel and opencode-panel.
  */
 :host { display: block; }
 .line { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 0 12px; }

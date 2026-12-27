@@ -31,10 +31,9 @@ const NOT_READY = {
   'other-sign-in': 'Claude Code is not signed in with a subscription, so nothing was asked. Sign in with your Claude subscription first.',
 };
 
-/** Claude's environment without anything that names another account, another address or another provider. A sign-in token given as a
- *  variable goes too: with it Claude Code does not say whether there is a subscription, and the operator's own sign-in does. */
+/** Claude's environment without anything that names another account, another address or another provider. */
 function cleanEnvironment(environment) {
-  return Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_TOKEN$|ELECTRON_RUN_AS_NODE$)/i.test(name)));
+  return Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(ANTHROPIC_|CLAUDE_CODE_USE_|ELECTRON_RUN_AS_NODE$)/i.test(name)));
 }
 
 /** The whole chat as one text, because each run starts from nothing. A single question goes as it is. */
@@ -55,13 +54,15 @@ function argumentsFor({ model, thinking }) {
 }
 
 /**
- * What `auth status` says, as a state. Only a claude.ai sign-in with a named subscription counts: a key made by signing in to the
+ * What `auth status` says, as a state. The token of `claude setup-token` counts when it is in the environment: it can only be made with a
+ * subscription (code.claude.com/docs/en/authentication). Of the other sign-ins only claude.ai with a named subscription counts: a key made by signing in to the
  * developer console can go by the same method, and it costs money. A word that is not known counts as another sign-in.
  */
-function signInOf(info, failed) {
+function signInOf(info, failed, hasToken = false) {
   if (info?.loggedIn === false || info?.authMethod === 'none' || (failed && !info)) return 'signed-out';
   const isOwn = info?.apiProvider === undefined || info.apiProvider === 'firstParty';
-  return !failed && isOwn && info?.authMethod === 'claude.ai' && SUBSCRIPTIONS.has(String(info.subscriptionType).toLowerCase()) ? 'ready' : 'other-sign-in';
+  const isPaidUp = info?.authMethod === 'oauth_token' ? hasToken : info?.authMethod === 'claude.ai' && SUBSCRIPTIONS.has(String(info.subscriptionType).toLowerCase());
+  return !failed && isOwn && isPaidUp ? 'ready' : 'other-sign-in';
 }
 
 class ClaudePlain {
@@ -84,7 +85,7 @@ class ClaudePlain {
     const { failed, text } = await this.#run(file, ['auth', 'status']);
     let info = null;
     try { info = JSON.parse(text); } catch { /* an older version without this question: not known */ }
-    const state = signInOf(info, failed);
+    const state = signInOf(info, failed, !!this.#environment().CLAUDE_CODE_OAUTH_TOKEN);
     this.#checked = state === 'ready' ? this.#now() : -Infinity;
     return state;
   }

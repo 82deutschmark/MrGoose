@@ -57,7 +57,7 @@ const FOLLOW_EVERY = 1500;
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--swan-ground); }
-    .bar { display: flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 0 8px; overflow-x: auto; border-bottom: 1px solid var(--swan-line); scrollbar-width: none; }
+    .bar { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-height: 34px; padding: 4px 8px; border-bottom: 1px solid var(--swan-line); }
     .model { flex: 0 1 auto; min-width: 70px; max-width: 210px; }
     .word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .space { flex: 1 0 0; }

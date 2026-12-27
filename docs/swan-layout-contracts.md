@@ -183,7 +183,7 @@ The order is that of `ScreenList`. `desk/screens.ts` holds the value.
 3. `claude-plain.cjs` asks a plain question, as in map-chat-models.md, G5.
    3a. It uses `find`, `invocation` and `kill` of the existing bridge and its `createParser`, and changes nothing in it. It does not use `send`.
    3b. No tools, no MCP configuration, no settings files, no saved session, no brief, and no place in Chrome's queue. The text goes in through stdin.
-   3c. From Claude's environment it takes away every variable that begins with `ANTHROPIC_` or `CLAUDE_CODE_USE_`, `CLAUDE_CODE_OAUTH_TOKEN` and `ELECTRON_RUN_AS_NODE`. With that token set, `auth status` says `oauth_token` and names no subscription; without it the operator's own claude.ai sign-in is used, which does. The sign-in is asked in the same environment.
+   3c. From Claude's environment it takes away every variable that begins with `ANTHROPIC_` or `CLAUDE_CODE_USE_`, and `ELECTRON_RUN_AS_NODE`. `CLAUDE_CODE_OAUTH_TOKEN` stays: `auth status` then says `oauth_token` and names no subscription, but that token can only be made with one, so it counts as signed in when the variable is there. The sign-in is asked in the same environment.
    3d. Before each question it makes sure that the sign-in is a subscription, once in ten minutes at most. Else the answer ends with a problem and nothing is asked.
    3e. Limits: 10 minutes, and 200,000 characters, then "This chat is too long for Claude Code. Start a new one."
 4. With Claude there is no "Off" for thinking: the menu does not offer it while Claude is the main model, and one that was kept goes out as low.

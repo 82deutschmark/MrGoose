@@ -63,4 +63,4 @@ The plan is `27-Dec-2026-swan-singer-layout-plan.md`; the rules for the code are
 1. The model picker, the role menus, the Models screen and Set Up list OpenCode's models. How it works is in `docs/swan-layout-contracts.md`, section 11 point 8.
 2. Only models that add nothing to a bill are offered: the OpenCode Go plan, OpenCode's free ones, and the operator's own machines. The Models screen says how many are left out.
 3. When OpenCode is off, "Start OpenCode" starts its background service.
-4. Written on the branch `claude-macmini/swan-opencode-models` and not built or tested yet. To check first: that an answer grows word by word, that Stop works, and that no "MrGoose chat" stays in OpenCode's list.
+4. Tried against a real OpenCode 2.6.6 with a model of the plan, outside the app: an answer came in pieces, Stop ended one, and no "MrGoose chat" stayed in OpenCode's list. Not tried yet: pictures, "Start OpenCode", and a model on an own machine.

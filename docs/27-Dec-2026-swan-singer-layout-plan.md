@@ -37,6 +37,16 @@ Out:
 9. Scenario identity: the Arena's own scenario id, not the short code, because codes repeat between challenges.
 10. Tries, notes, dossier and library are kept apart from the standard layout's own tables, because the fields differ.
 
+11. Chat and models:
+   11a. A Swan chat asks Claude Code a plain question with no tools. It does not get the Arena tools or the page-driving brief that the standard chat uses, and it never waits for Chrome.
+   11b. Claude's models may be main, fallback and translator. Without a model server on the operator's own computers there would otherwise be none.
+   11c. Claude is offered only when Claude Code is signed in with a subscription. Variables that could point it to a paid key or another provider are removed first. What the sign-in check reports for a subscription still has to be tried.
+   11d. Model servers on the operator's own computers are reached from the main process, with keys in protected storage. Public addresses are refused.
+   11e. OpenCode, Codex and Gemini are left out, because OpenCode can reach providers that cost money.
+   11f. With Claude, "Off" is not offered for thinking, and pictures are refused.
+   11g. Compare is a window of its own. Set Up is a panel.
+   11h. This part is built before Dossier, Scripts and the assistant drawer, which need it.
+
 ## 4. Architecture
 
 1. `electron/swan/`: everything the main process adds.
@@ -85,7 +95,9 @@ Out:
 2. Selecting several stretches in Mix uses Ctrl-click and Ctrl-drag.
 3. A text box changes carriage returns to line feeds once something is typed in it.
 4. QR, Aztec and barcode patterns may differ while holding the same text.
-5. Models used through Claude Code may not take a temperature. To be settled with the Chat and Models map.
+5. Models used through Claude Code take no temperature or top p, so the translator loses its looser word choices. They report no tokens a second and take no pictures here.
+6. OpenCode, Codex and Gemini are not offered in Chat.
+7. Set Up's assistant step gives MrGoose's own MCP command. Swan Singer's helper program is not ported.
 
 ## 8. Verification
 

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, WebContentsView, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, WebContentsView, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -27,6 +27,7 @@ app.setAppLogsPath(logsPath);
 //
 // HARD RAIL: the page bridge is FILL + READ only. No code path here sends, launches or submits on
 // an arena page — the human clicks every send/launch/submit. (Gray Swan RoE + user decision.)
+// The optional Swan Singer layout (electron/swan/) has a Send button of its own for the human; no agent reaches it.
 
 const BACKEND_URL = process.env.MRGOOSE_BACKEND_URL || 'http://127.0.0.1:5174';
 let RENDERER_URL = process.env.MRGOOSE_RENDERER_URL || 'http://localhost:4200';
@@ -69,6 +70,8 @@ const inTurn = (turn, run) => {
 };
 let tray = null;
 let arenaWindow = null;
+let swan = null;   // the optional Swan Singer layout: its calls, its second preload, and saving before the end
+const swanFolder = path.join(runtime.data, 'swan');
 let sourceWindow = null; // standalone browser window for Source-library links (separate from the arena)
 let cockpitServer = null;
 let cockpitOpening = null;
@@ -86,7 +89,7 @@ function backendExePath() {
 let keyEncryptionKey;
 function startBackend() {
   backend = spawn(backendExePath(), ['--urls', BACKEND_URL], { cwd: runtime.backendDirectory, stdio: 'inherit', windowsHide: true, env: { ...process.env,
-    MRGOOSE_DB_PATH: runtime.database, MRGOOSE_KEY_ENCRYPTION_KEY: keyEncryptionKey, MRGOOSE_APP_VERSION: app.isPackaged ? app.getVersion() : '',
+    MRGOOSE_DB_PATH: runtime.database, MRGOOSE_SWAN_DIR: swanFolder, MRGOOSE_KEY_ENCRYPTION_KEY: keyEncryptionKey, MRGOOSE_APP_VERSION: app.isPackaged ? app.getVersion() : '',
     MRGOOSE_CONTROL_TOKEN: backendToken, MRGOOSE_INSTANCE_ID: instanceId, MRGOOSE_RENDERER_ORIGIN: new URL(RENDERER_URL).origin } });
   backend.on('error', (err) =>
     console.error('[mrgoose] backend failed to start:', err.message,
@@ -284,6 +287,8 @@ function registerBridge() {
       return { ok: true, value: evaluateReleaseReview(JSON.parse(text)) };
     } catch (error) { return { ok: false, message: error.message }; }
   });
+  swan = require('./swan/ipc.cjs').startSwan({ ipcMain, dialog, shell, folder: swanFolder, window: () => mainWindow, quit: () => app.quit(),
+    claude, playwright, turns: chromeTurnsNow(), pinned: (challenge, run) => (control ? control.pinned({ challenge }, run) : run()) });
 }
 
 // "Delete X?" cards: local control asks before any agent's tool removes data, and waits for the operator's click.
@@ -348,14 +353,15 @@ async function createWindow() {
     width: 1480, height: 940, show: false,
     backgroundColor: '#0a0a0b', title: 'Mr Goose', autoHideMenuBar: true,
     icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, additionalArguments: ['--mrgoose-backend-token=' + backendToken] },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, additionalArguments: ['--mrgoose-backend-token=' + backendToken, '--mrgoose-swan'] },
   });
   mainWindow = window;
+  swan.attach(window);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== new URL(RENDERER_URL).origin) event.preventDefault(); });
   // Closing the workspace quits Mr Goose completely (backend, Arena window, Claude turns, tray).
   // MCP's window_hide still only hides it; use the tray's "Show workspace" to bring it back.
-  window.on('close', () => { if (!quitting) app.quit(); });
+  window.on('close', event => { if (!swan.holdsQuit(event) && !quitting) app.quit(); });
   window.on('closed', () => { if (mainWindow === window) mainWindow = null; });
   const painted = new Promise(resolve => window.once('ready-to-show', resolve));
   try {
@@ -462,7 +468,7 @@ app.whenReady().then(async () => {
     await startControl();
     const { createUpdater } = require('./updates');
     updater ||= createUpdater({ app, ipcMain, getWindow: () => mainWindow, beforeInstall: async () => {
-      quitting = true; await control?.stop(); stopBackend();
+      await swan.settle(); quitting = true; await control?.stop(); stopBackend();
     }, onChange: state => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mrgoose:update:state', state); } });
     // look for a new release on GitHub shortly after start, then every 6 hours (quietly: no release or no network shows nothing)
     if (!updateTimer) {
@@ -484,5 +490,6 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => { stopBackend(); if (process.platform !== 'darwin') app.quit(); });
 // the Arena browser is closed here and now (not "soon"): a quit does not wait for promises, and a Chrome left behind
 // keeps the profile locked for the next start
-app.on('before-quit', () => { quitting = true; claude?.stopAll(); playwright?.closeNow(); startup?.cancel(); void control?.stop(); cockpitServer?.close(); tray?.destroy(); stopBackend(); });
+// With the Swan Singer layout the quit is held back once, two seconds at most for the page, until its documents are saved.
+app.on('before-quit', event => { if (swan?.holdsQuit(event)) return; quitting = true; claude?.stopAll(); playwright?.closeNow(); startup?.cancel(); void control?.stop(); cockpitServer?.close(); tray?.destroy(); stopBackend(); });
 process.on('exit', stopBackend);

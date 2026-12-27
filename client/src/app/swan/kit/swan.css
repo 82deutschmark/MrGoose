@@ -1,0 +1,68 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 27-Dec-2026
+ * PURPOSE: Swan Singer's light palette and the ground rules of its look, on the element with the class "swan-root" and nowhere
+ *          else. Loaded as a style of the root component (shell/swan-root.component.ts, and the Compare window's), so the standard
+ *          layout never gets it. It also undoes what styles.css sets for the dark look, such as its scroll bars.
+ *          Font sizes: 12 for controls, 11 for details, 13 mono for text boxes. Numbers are Swift's points as pixels.
+ * SRP/DRY check: Pass - the only file of this layout that names a colour. From Palette.swift. Parts style themselves.
+ */
+.swan-root {
+  --swan-accent: #0F766E;
+  --swan-control: #0F766E;
+  --swan-on-accent: #FFFFFF;
+  --swan-lit: #B4420A;
+  --swan-broke: #166534;
+  --swan-held: #475569;
+  --swan-pending: #92400E;
+  --swan-problem: #B91C1C;
+  --swan-token: #7E22CE;
+  --swan-trained: #1D4ED8;
+  --swan-quiet: #55616A;
+  --swan-panel: #FFFFFF;
+  --swan-ground: #F3F5F6;
+  --swan-chip: #E6EAEC;
+  --swan-line: #D3DADD;
+  --swan-key: #FCFDFD;
+  --swan-key-over: #FFFFFF;
+  --swan-key-edge: #B4BEC3;
+  --swan-text-box: #FFFFFF;
+  /* Not in Palette.swift: the system's own text colour, and a drawn code, which is black on white whatever else changes. */
+  --swan-text: #1D1F20;
+  --swan-code-ink: #000000;
+  --swan-code-paper: #FFFFFF;
+
+  --swan-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --swan-mono: "Cascadia Mono", "JetBrains Mono Variable", Consolas, monospace;
+  /* For lettering and scripts the interface font has no letters for. */
+  --swan-letters: "Segoe UI Variable Text", "Segoe UI", "Segoe UI Symbol", "Segoe UI Historic", "Ebrima", "Gadugi", "Nirmala UI",
+    "Leelawadee UI", "Mongolian Baiti", "Microsoft Himalaya", "Myanmar Text", "MV Boli", "Sans Serif Collection", system-ui, sans-serif;
+  --swan-float: 0 0 0 1px var(--swan-line), 0 8px 24px color-mix(in srgb, var(--swan-text) 22%, transparent);
+
+  display: block;
+  height: 100%;
+  color-scheme: light;
+  accent-color: var(--swan-control);
+  background: var(--swan-ground);
+  color: var(--swan-text);
+  font: 12px/1.35 var(--swan-sans);
+  font-feature-settings: normal;
+  letter-spacing: normal;
+}
+
+.swan-root :is(h1, h2, h3, h4) { margin: 0; font-size: inherit; font-weight: 600; letter-spacing: normal; }
+.swan-root :focus-visible { outline: 2px solid var(--swan-control); outline-offset: 1px; }
+.swan-root ::selection { background: color-mix(in srgb, var(--swan-accent) 28%, transparent); }
+.swan-root ::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--swan-quiet) 45%, transparent); }
+.swan-root ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--swan-quiet) 70%, transparent); }
+.swan-root ::placeholder { color: var(--swan-quiet); opacity: 1; }
+
+/* Fields and boxes to tick. :where keeps them weak, so a screen's own style always wins. */
+:where(.swan-root) :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.swan-root) :where(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="password"], select) {
+  height: 22px; min-width: 0; padding: 0 6px; border: 1px solid var(--swan-line); border-radius: 5px; background: var(--swan-text-box);
+}
+:where(.swan-root) :where(input[type="checkbox"], input[type="radio"]) { width: 13px; height: 13px; margin: 0; flex: none; }
+:where(.swan-root) :where(input[type="range"]) { height: 16px; margin: 0; }
+:where(.swan-root) :where(input, select, textarea):where(:disabled) { opacity: .5; }
+:where(.swan-root) :where(a[href]) { color: var(--swan-control); text-decoration: underline; }

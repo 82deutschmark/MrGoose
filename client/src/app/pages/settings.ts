@@ -62,6 +62,13 @@ import { ChipComponent } from '../ui/chip.component';
         <mg-model-settings role="attacker" />
       </div>
 
+      @if (swanLayout) {
+        <div class="card">
+          <span class="label-mono">Layout</span>
+          <label class="row" style="margin-top:8px"><input type="checkbox" [checked]="swanOn()" [disabled]="swanSaving()" (change)="setSwan($event)" /> Use the Swan Singer layout</label>
+          <p class="muted" style="font-size:var(--fs-sm);margin:6px 0">The workspace loads again in the other layout. Its menu at the top left has “Use the Standard Layout” to come back.</p>
+        </div>
+      }
       <div class="card">
         <span class="label-mono">Welcome</span>
         <p class="muted" style="font-size:var(--fs-sm);margin:6px 0">The first-run tour: agent, first challenge and the one rule.</p>
@@ -101,7 +108,25 @@ export class SettingsPage {
   readonly packaged = signal(false);
   readonly update = signal<DesktopUpdate>({ state: 'idle', message: '' });
 
-  constructor() { this.load(); void this.loadApp(); }
+  // the optional Swan Singer layout; only the desktop app has it
+  readonly swanLayout = window.mrgooseSwan?.layout;
+  readonly swanOn = signal(false);
+  readonly swanSaving = signal(false);
+
+  constructor() { this.load(); void this.loadApp(); void this.loadSwan(); }
+  async loadSwan() {
+    const choice = await this.swanLayout?.get();
+    if (choice && 'swan' in choice) this.swanOn.set(choice.swan);
+  }
+  async setSwan(event: Event) {
+    const box = event.target as HTMLInputElement;
+    this.swanSaving.set(true);
+    const answer = await this.swanLayout?.set({ swan: box.checked });
+    if (answer && 'swan' in answer) { location.reload(); return; }
+    this.swanSaving.set(false);
+    box.checked = this.swanOn();
+    this.toast.err(answer?.problem ?? 'The layout was not changed.');
+  }
   async loadApp() {
     try {
       const app = await window.mrgoose?.app?.info();

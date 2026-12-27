@@ -156,6 +156,7 @@ app.MapGet("/health", () => Results.Json(new { status = "ok", app = "Mr Goose Ba
 app.MapApi();
 app.MapSources();
 app.MapControl();
+app.MapSwan();
 app.MapHub<CockpitHub>("/hub/cockpit");
 
 app.Run();

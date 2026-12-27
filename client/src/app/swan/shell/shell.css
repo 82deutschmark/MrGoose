@@ -1,0 +1,24 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 27-Dec-2026
+ * PURPOSE: The frame around the screens: the sidebar with its rows and the Set Up panel. Loaded beside kit/swan.css by the root.
+ *          Not bound to one component, because the Chat row has to know whether a row of chat/ is the open one.
+ * SRP/DRY check: Pass - every rule begins with .swan-root, so the standard layout never meets it. Colours are swan.css.
+ */
+.swan-root.swan-layout { display: grid; grid-template: minmax(0, 1fr) / auto 7px minmax(0, 1fr); overflow: hidden; user-select: none; }
+.swan-root.swan-layout > .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.swan-root.swan-layout > .main > swan-screen-slot { flex: 1; }
+
+.swan-root swan-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--swan-ground); }
+.swan-root swan-sidebar > swan-app-menu { flex: none; padding: 8px 8px 6px; }
+.swan-root swan-sidebar > nav { flex: 1; min-height: 0; padding: 0 0 8px 8px; overflow: hidden auto; }
+.swan-root swan-sidebar > nav > .screen-row { display: flex; align-items: center; width: 100%; height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none; font-size: 13px; text-align: left; cursor: default; }
+.swan-root swan-sidebar > nav > .screen-row:hover { background: color-mix(in srgb, var(--swan-chip) 60%, transparent); }
+.swan-root swan-sidebar > nav > .screen-row[aria-current] { background: var(--swan-control); color: var(--swan-on-accent); }
+/* An open chat is lit in the list below, and only one row is lit at a time. */
+.swan-root swan-sidebar > nav:has(swan-chat-rows [aria-current]) > .chat[aria-current] { background: none; color: inherit; }
+.swan-root swan-sidebar > swan-model-card { flex: none; }
+
+.swan-root > .panel { width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 60px); margin: auto; padding: 0; overflow: auto; border: 0; border-radius: 8px;
+  background: var(--swan-ground); box-shadow: var(--swan-float); color: var(--swan-text); font: 12px/1.35 var(--swan-sans); }
+.swan-root > .panel::backdrop { background: color-mix(in srgb, var(--swan-text) 25%, transparent); }

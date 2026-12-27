@@ -1,0 +1,10 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 27-Dec-2026
+ * PURPOSE: A label 90 wide and a menu that takes the rest, for the role menus and the thinking menu, so that they line up.
+ * SRP/DRY check: Pass - shared by role-menu.component.ts and role-menus.component.ts.
+ */
+:host { display: flex; align-items: center; gap: 8px; min-width: 0; }
+swan-name-label { flex: none; width: 90px; }
+swan-menu { flex: 0 1 auto; }
+.shown { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

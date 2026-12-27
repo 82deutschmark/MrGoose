@@ -1,0 +1,21 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 27-Dec-2026
+ * PURPOSE: The columns of the table of models, the same under every server and under Claude Code, so that they line up.
+ * SRP/DRY check: Pass - shared by server-models.component.ts and claude-panel.component.ts.
+ */
+:host { display: block; }
+.line { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 0 12px; }
+.line:hover { background: color-mix(in srgb, var(--swan-chip) 40%, transparent); }
+.dot { flex: none; width: 8px; height: 8px; border: 1px solid var(--swan-quiet); border-radius: 50%; }
+.dot.loaded { border-color: var(--swan-accent); background: var(--swan-accent); }
+.dot.none { border-color: transparent; }
+.name { flex: 1 1 90px; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail { flex: 0 1 170px; width: 170px; min-width: 60px; overflow: hidden; color: var(--swan-quiet); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.asked { flex: none; width: 118px; color: var(--swan-quiet); }
+.state { flex: none; width: 52px; color: var(--swan-quiet); }
+.state.loaded { color: var(--swan-accent); }
+.load { display: inline-flex; flex: none; justify-content: center; width: 58px; }
+.main { flex: none; width: 68px; }
+.fallback { flex: none; width: 88px; }
+.translator { flex: none; width: 98px; }

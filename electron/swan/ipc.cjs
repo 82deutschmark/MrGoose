@@ -23,9 +23,9 @@ const swanParts = () => [
   () => require('./documents.cjs'),
   () => require('./swan-bridge.cjs'),
   () => require('./send.cjs'),
-  // 4g models
-  // 4g pictures
-  // 4g compare-window
+  () => require('./models.cjs'),
+  () => require('./pictures.cjs'),
+  () => require('./compare-window.cjs'),
 ];
 
 /** Resolves when `work` is done or the time is over, whichever is first. */

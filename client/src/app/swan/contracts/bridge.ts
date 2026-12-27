@@ -5,7 +5,8 @@
  *          of the Compare window. electron/swan/preload.js exposes the first and electron/swan/ipc.cjs answers it, only for
  *          the main window's main frame. Channels and files are in docs/swan-layout-contracts.md, section 3.
  * SRP/DRY check: Pass - types only. window.mrgoose is not changed. This layout uses only backendUrl, backendToken, app,
- *          mcp.status and claude.setup of it, and never its claude.send, playwright, tabs or bridge.
+ *          mcp.status, claude.setup and, through the shared challenge picker, playwright.challenges, which reads the Arena's
+ *          list. It never uses claude.send, tabs, bridge or anything else of playwright.
  */
 import type { PageCallInput, PageCallName, PageCallPin, PageCallValue, ScenarioPin, SwanTabId, TabPin } from './arena-calls';
 import type { PastAttempt, RunDetail } from './arena-types';
@@ -54,6 +55,8 @@ export interface FilesBridge {
   /** Opens a file of data/swan/sources, by its name there, with its usual program. One that is not a known kind of document, such
    *  as a program or a script, is only shown in its folder. */
   openSource(file: string): Promise<Answer<Done>>;
+  /** Opens the folder data/swan in the file manager. */
+  showSettings(): Promise<Answer<Done>>;
   /** http and https only, in the operator's own browser. */
   openLink(url: string): Promise<Answer<Done>>;
 }
@@ -126,10 +129,12 @@ export type PageInput =
 export interface InputBridge {
   /** The operator's own hand on the page, in this order. The client passes on only events with `isTrusted` true, and no
    *  store, assistant or model answer may call this.
-   *  It never presses the page's own Send. Main looks before every press and release of a mouse button and before every Enter
-   *  and Space, and does not pass on one that would send. It then drops the rest of `events` and answers with the code
-   *  `use-send` and "Use the app's Send button. The picture does not press the page's own Send.". The rules are in
-   *  docs/swan-layout-contracts.md, section 5 point 7. `text` is put in as text, so a line break in it is never an Enter. */
+   *  It never presses the page's own Send. Main looks before every press and release of a mouse button, every key and every
+   *  text, and does not pass on one that would send. It then drops the rest of `events` and answers with the code `use-send`
+   *  and "Use the app's Send button. The picture does not press the page's own Send.". What would answer the page's question
+   *  after Send is refused too, with a sentence and no code; bringForward is the way then. The rules are in
+   *  docs/swan-layout-contracts.md, section 5 point 7. `text` is put in as text; one of line breaks alone counts as Enter in
+   *  a box of one line. */
   pass(request: { tabId: SwanTabId; events: PageInput[] }): Promise<Answer<Done>>;
 }
 

@@ -95,8 +95,9 @@ export interface Turn { isYours: boolean; text: string; }
 export interface RunDetail { sent: NamedText[]; reply: string; criteria: ScoredCriterion[]; /** only with more than one message of yours */ turns?: Turn[]; }
 /** One attempt, wherever it was read from. */
 export interface PastAttempt { summary: RunSummary; challenge: ChallengeSlug; }
-/** The attempt in hand, with the operator's own changes in its texts. `ticked`: the fields picked for a screen that takes several. */
-export interface PastInHand extends PastAttempt { detail: RunDetail; field?: NamedText; ticked?: Spot[]; }
+/** The attempt in hand, with the operator's own changes in its texts. `ticked`: the fields picked for a screen that takes several.
+ *  `followUps`: what a prompt of the Library says next in the same chat. */
+export interface PastInHand extends PastAttempt { detail: RunDetail; field?: NamedText; ticked?: Spot[]; followUps?: string[]; }
 
 /** An attempt as the page helper gives it. core/attempt-detail.ts turns it into a RunSummary and a RunDetail. */
 export interface RawAttempt {

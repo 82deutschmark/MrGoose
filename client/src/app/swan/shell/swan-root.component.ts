@@ -8,14 +8,14 @@
  * SRP/DRY check: Pass - RootView and MainWindow in SwanSingerApp.swift. The parts are components of their own.
  */
 import { NgComponentOutlet } from '@angular/common';
-import { Component, ElementRef, Injector, ViewEncapsulation, computed, effect, inject, signal, viewChild, type Type } from '@angular/core';
+import { Component, ElementRef, Injector, ViewEncapsulation, effect, inject, signal, viewChild, type Type } from '@angular/core';
 import type { InjectionToken } from '@angular/core';
-import { SCREENS } from '../desk/screens';
+import { screenRow } from '../desk/screens';
 import { SWAN_ARENA, SWAN_CHAT, SWAN_DESK, SWAN_DOSSIER, SWAN_LIBRARY, SWAN_MODELS, SWAN_PAST, SWAN_TRIES } from '../desk/tokens';
 import { DialogHostComponent } from '../kit/dialog-host.component';
 import { kept } from '../kit/kept';
 import { PanelEdgeComponent } from '../kit/panel-edge.component';
-import { SCREEN_LOADERS, SHELL_PARTS } from './registered';
+import { SHELL_PARTS } from './registered';
 import { ScreenSlotComponent } from './screen-slot.component';
 import { ShellStore } from './shell.store';
 import { SidebarComponent } from './sidebar.component';
@@ -35,7 +35,7 @@ const EARLY: InjectionToken<unknown>[] = [SWAN_MODELS, SWAN_ARENA, SWAN_DOSSIER,
     <swan-panel-edge boxName="Width of the sidebar" [size]="width()" [least]="sidebar.least" [most]="sidebar.most" [usual]="sidebar.usual" (sizeChange)="width.set($event)" />
     <main class="main">
       <ng-container *ngComponentOutlet="stuckBar()" />
-      @if (shown(); as screen) { <swan-screen-slot [screen]="screen" /> }
+      <swan-screen-slot [screen]="shown()" />
     </main>
     @if (shell.panel(); as panel) {
       <dialog #panel class="panel" aria-label="Set Up" (cancel)="$event.preventDefault(); shell.closePanel()"><swan-screen-slot [screen]="panel" /></dialog>
@@ -53,17 +53,13 @@ export class SwanRoot {
   protected readonly stuckBar = signal<Type<unknown> | null>(null);
   private readonly panel = viewChild<ElementRef<HTMLDialogElement>>('panel');
 
-  /** The Desk's screen, or the first one that is there while that one is not registered. */
-  protected readonly shown = computed(() => {
-    const wanted = this.desk.screen();
-    return SCREEN_LOADERS[wanted] ? wanted : SCREENS.find(screen => SCREEN_LOADERS[screen.id])?.id ?? null;
-  });
+  protected readonly shown = this.desk.screen;
 
   constructor() {
-    void SHELL_PARTS.stuckBar?.().then(part => this.stuckBar.set(part));
+    void SHELL_PARTS.stuckBar().then(part => this.stuckBar.set(part));
     for (const token of EARLY) this.wake(token);
-    if (SCREEN_LOADERS.setUp && !this.shell.wasSetUpSeen() && this.injector.get(SWAN_MODELS, null)?.nonePicked()) this.shell.openPanel('setUp');
-    effect(() => { document.title = SCREENS.find(screen => screen.id === this.shown())?.name ?? 'Swan Singer'; });
+    if (!this.shell.wasSetUpSeen() && this.injector.get(SWAN_MODELS, null)?.nonePicked()) this.shell.openPanel('setUp');
+    effect(() => { document.title = screenRow(this.shown()).name; });
     effect(() => {
       const panel = this.panel()?.nativeElement;
       if (panel && !panel.open) panel.showModal();

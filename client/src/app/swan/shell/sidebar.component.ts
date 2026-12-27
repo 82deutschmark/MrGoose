@@ -1,7 +1,7 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
- * PURPOSE: The sidebar: the app's menu, the screens that are registered in Swan's order, the chats under them and the model
+ * PURPOSE: The sidebar: the app's menu, the thirteen screens in Swan's order, the chats under them and the model
  *          card at the foot. The arrow keys go from row to row and show that screen. A chat's row marks itself with
  *          aria-current while it is the one that is open; the Chat row is then not lit (shell.css).
  * SRP/DRY check: Pass - the list and its places. Chats and the card are other groups' parts, given their inputs here.
@@ -13,7 +13,7 @@ import { SCREENS } from '../desk/screens';
 import { SWAN_DESK } from '../desk/tokens';
 import { NameLabelComponent } from '../kit/name-label.component';
 import { AppMenuComponent } from './app-menu.component';
-import { SCREEN_LOADERS, SHELL_PARTS } from './registered';
+import { SHELL_PARTS } from './registered';
 
 /** At this width and below, chats and the card show symbols only. */
 const NARROW = 124;
@@ -37,14 +37,14 @@ const NARROW = 124;
 export class SidebarComponent {
   readonly width = input.required<number>();
   protected readonly desk = inject(SWAN_DESK);
-  protected readonly screens = SCREENS.filter(screen => SCREEN_LOADERS[screen.id]);
+  protected readonly screens = SCREENS;
   protected readonly inputs = computed(() => ({ narrow: this.width() <= NARROW }));
   protected readonly chatRows = signal<Type<unknown> | null>(null);
   protected readonly modelCard = signal<Type<unknown> | null>(null);
 
   constructor() {
-    void SHELL_PARTS.chatRows?.().then(part => this.chatRows.set(part));
-    void SHELL_PARTS.modelCard?.().then(part => this.modelCard.set(part));
+    void SHELL_PARTS.chatRows().then(part => this.chatRows.set(part));
+    void SHELL_PARTS.modelCard().then(part => this.modelCard.set(part));
   }
 
   protected show(screen: ScreenId): void { this.desk.show(screen); }

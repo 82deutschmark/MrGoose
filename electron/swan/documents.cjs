@@ -11,7 +11,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { fail } = require('./problem.cjs');
-const { writeWhole, Lines } = require('./whole-file.cjs');
+const { writeWhole, whenFree, Lines } = require('./whole-file.cjs');
 
 const NAMES = ['dossier', 'library', 'notes', 'attempts', 'tries', 'chats'];
 const TEXT_LIMIT = 25 * 1024 * 1024;
@@ -42,7 +42,7 @@ class Documents {
     let second = Math.floor(Date.now() / 1000);
     while (await exists(path.join(this.#folder, `${name}-unreadable-${second}.json`))) second++;
     const movedTo = `${name}-unreadable-${second}.json`;
-    await fs.rename(file, path.join(this.#folder, movedTo));
+    await whenFree(() => fs.rename(file, path.join(this.#folder, movedTo)));
     return movedTo;
   }
 
@@ -51,7 +51,8 @@ class Documents {
     return this.#lines.run(name, async () => {
       this.#known.delete(name);
       let bytes;
-      try { bytes = await fs.readFile(file); }
+      // read only once for the whole run of the app, so a file that is held for a moment must not cost all of its work
+      try { bytes = await whenFree(() => fs.readFile(file)); }
       catch (error) {
         if (error.code !== 'ENOENT') throw error;
         this.#known.add(name);
@@ -168,6 +169,14 @@ class Files {
     return { done: true };
   }
 
+  /** The folder of the layout's own files. It is made when nothing was saved yet. */
+  async showSettings() {
+    await fs.mkdir(this.#folder, { recursive: true });
+    const said = await this.#shell.openPath(this.#folder);
+    if (said) { console.error('[mrgoose] swan:files:showSettings:', said); throw fail('The folder with the settings could not be opened.'); }
+    return { done: true };
+  }
+
   async openLink(url) {
     let link;
     try { link = new URL(url); } catch { throw fail('That is not a web address.'); }
@@ -189,6 +198,7 @@ function register({ handle, beforeQuit, folder, files }) {
   handle('files', 'readText', file => files.readText(file));
   handle('files', 'showInFolder', file => files.showInFolder(file));
   handle('files', 'openSource', file => files.openSource(file));
+  handle('files', 'showSettings', () => files.showSettings());
   handle('files', 'openLink', url => files.openLink(url));
 }
 

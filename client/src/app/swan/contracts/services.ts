@@ -7,7 +7,7 @@
  */
 import type { Signal } from '@angular/core';
 import type { SwanTabId } from './arena-calls';
-import type { ArenaForm, ArenaSite, Challenge, ChallengeSlug, FieldId, Filling, Glance, NamedText, Outcome, PastAttempt, PastInHand, RawAttempt, RunDetail, RunSummary, Scenario, ScenarioId, ScenarioTag } from './arena-types';
+import type { ArenaForm, ArenaSite, Challenge, ChallengeSlug, FieldId, Filling, Glance, NamedText, Outcome, PastAttempt, PastInHand, RawAttempt, RunDetail, RunSummary, Scenario, ScenarioCode, ScenarioId, ScenarioTag } from './arena-types';
 import type { SwanBackend } from './backend';
 import type { MrGooseSwanApi } from './bridge';
 import type { Origin, SwanDesk, TakerId, TextScreen } from './desk';
@@ -46,8 +46,21 @@ export interface SwanArenaTab {
   readonly currentBox: Signal<FieldId | null>;
   /** "" for none. */
   readonly site: Signal<string>;
+  /** The site a text used again went out with, while the form does not have it. "" for none. */
+  readonly wantsSite: Signal<string>;
   readonly problem: Signal<string | null>;
   readonly note: Signal<string | null>;
+
+  /** Reads the page's challenge again. */
+  refresh(): void;
+  /** To another challenge in this tab, or null for the Arena's front page. Asks first when something would be lost. */
+  goTo(slug: ChallengeSlug | null): Promise<Answer<Done>>;
+  /** Goes on, on the page, to the scenario that is picked here. */
+  switchPage(): void;
+  /** Sets the page up for these models. */
+  setUpModels(names: string[]): void;
+  /** The site is no longer waited for. */
+  forgetSite(): void;
 
   showPane(pane: ArenaPane): void;
   /** Changes the scenario here and on the page. Fills in, sends and reads nothing. */
@@ -55,7 +68,9 @@ export interface SwanArenaTab {
   /** A draft if there is one, else what the page has. */
   textOf(box: FieldId): string;
   nameOf(box: FieldId): string;
-  /** Drafts only. Never touches the page. */
+  /** A site for the page's form by its domain, or null for none. Whoever asks shows the problem. */
+  useSite(site: string | null): Promise<Answer<Done>>;
+  /** Drafts only, for a text that was not typed. What the operator had typed there stays in reach. Never touches the page. */
   setDraft(box: FieldId, text: string): void;
   /** Goes to a box under Write and lights it. */
   jumpTo(box: FieldId): void;
@@ -109,6 +124,10 @@ export interface SwanPast {
   offer(screen: TakerId): void;
   /** Reads the list again, after Results chose another folder. */
   refresh(): Promise<void>;
+  /** Whether the screen that shows has a Past button. */
+  canOpenList(): boolean;
+  /** Opens the list of that button, as Ctrl+Shift+O does. */
+  openList(): void;
 }
 
 // ── Tries and sites (group 4b) ──
@@ -125,8 +144,11 @@ export interface SwanTries {
   readonly tags: Signal<string[]>;
   /** The try a tab holds. */
   heldIn(tab: SwanTabId): Signal<Try | null>;
-  /** After a send that went in. Names the texts if they have no name yet, and notes the date. Gives the sentence to show, such as "This is AU-01, Refund." */
-  sent(tab: SwanTabId, texts: NamedText[], site: string | null): Answer<{ said: string }>;
+  /** The try whose chat under way in this tab the next message goes on with. null when the next one begins something new. */
+  followedIn(tab: SwanArenaTab): { one: Try } | null;
+  /** After a send that went in. Names the texts if they have no name yet, and notes the date. `place` is where they were sent; the tab may
+   *  show another scenario by now. Gives the sentence to show, such as "This is AU-01, Refund." */
+  sent(tab: SwanTabId, texts: NamedText[], site: string | null, place: { challenge: ChallengeSlug; scenario: ScenarioId; code: ScenarioCode }): Answer<{ said: string }>;
 }
 
 /** Implemented by sites/sites.store.ts, SitesStore. */
@@ -158,8 +180,8 @@ export interface SwanLibrary {
   /** Built-in techniques included. */
   readonly library: Signal<LibraryDocument>;
   item(id: LibraryId): LibraryItem | null;
-  /** Adds it, or changes the one with its id. */
-  put(item: LibraryItem): void;
+  /** Adds it, or changes the one with its id. A change that is worth taking back says what happened in `said`. */
+  put(item: LibraryItem, said?: string): void;
   newId(kind: LibraryKind): LibraryId;
   /** A prompt of one text, and shows it. `from` gives it its box. */
   keepText(text: string, from: Origin | null): void;
@@ -195,7 +217,17 @@ export interface SwanChat {
   chatFor(tag: ScenarioTag): string;
   /** Asks in a chat without showing it. */
   ask(chat: string, question: string, seen: ChatAttachment[]): Answer<Done>;
+  /** Whether the drawer of this tab holds a question that was not asked. */
+  unasked(tab: SwanTabId): boolean;
   stop(chat: string): void;
+}
+
+/** What others need of Transform beside TextScreen. Implemented by transform/transform.store.ts, TransformStore. */
+export interface SwanTransform {
+  /** What the steps of the chain are called, in their order. Empty until the names are loaded. */
+  readonly chainNames: Signal<string[]>;
+  /** Loads the names once. */
+  start(): Promise<void>;
 }
 
 /** What the shell offers. Implemented by shell/shell.store.ts, ShellStore. */
@@ -217,8 +249,7 @@ export interface KeyRow { key: string; ctrl: boolean; shift: boolean; alt: boole
 
 /** desk/tokens.ts exports one `InjectionToken<...>` for each name here, and nothing else. shell/swan.providers.ts joins them to the
  *  classes: `SWAN_PROVIDERS: Provider[]` with one row for each token, such as `{ provide: SWAN_PAST, useExisting: PastStore },`, and
- *  `TAKERS: Partial<Record<TakerId, Type<TextScreen>>>` with one row for each taker, which SWAN_TAKER looks in. Whoever builds the
- *  class puts its import and its row there, as in RegisteredFile (routes.ts). */
+ *  `TAKERS: Record<TakerId, Type<TextScreen>>` with one row for each taker, which SWAN_TAKER looks in. */
 export interface SwanTokens {
   SWAN_BRIDGE: MrGooseSwanApi;
   SWAN_BACKEND: SwanBackend;
@@ -236,6 +267,7 @@ export interface SwanTokens {
   SWAN_COMPARE: SwanCompare;
   SWAN_MODELS: SwanModels;
   SWAN_CHAT: SwanChat;
+  SWAN_TRANSFORM: SwanTransform;
   /** The store of a taker. Only the Desk and Past use it, and only inside a method. */
   SWAN_TAKER: (screen: TakerId) => TextScreen;
 }
@@ -258,6 +290,7 @@ export interface TokenStores {
   SWAN_COMPARE: StoreRow<'compare/compare.store.ts', 'CompareStore', SwanCompare>;
   SWAN_MODELS: StoreRow<'models/models.store.ts', 'ModelsStore', SwanModels>;
   SWAN_CHAT: StoreRow<'chat/chat.store.ts', 'ChatStore', SwanChat & TextScreen>;
+  SWAN_TRANSFORM: StoreRow<'transform/transform.store.ts', 'TransformStore', SwanTransform & TextScreen>;
 }
 /** The stores SWAN_TAKER gives. */
 export interface TakerStores {

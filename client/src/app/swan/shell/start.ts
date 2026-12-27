@@ -21,7 +21,6 @@ export async function startSwan(which: 'layout' | 'compare'): Promise<void> {
     }
     return;
   }
-  if (!WINDOW_LOADERS.compare) throw new Error('The Compare window is not in this build.');
   const { root, config } = await WINDOW_LOADERS.compare();
   place('swan-compare-root');
   await bootstrapApplication(root, config);

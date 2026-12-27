@@ -1,0 +1,13 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 27-Dec-2026
+ * PURPOSE: How Transform and Mix are laid out, top to bottom: the lines that say what the next click changes, two texts side by side,
+ *          the filter, the board. The board gets its own height and the texts the rest; where that leaves too little, the
+ *          texts keep 120 pixels and the board scrolls.
+ * SRP/DRY check: Pass - TransformColumn in TransformView.swift, used by both screens as their style file.
+ */
+:host { display: grid; box-sizing: border-box; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(120px, 1fr) 26px minmax(0, max-content); gap: 6px; height: 100%;
+  min-width: 0; min-height: 0; padding: 8px; overflow: hidden; background: var(--swan-ground); }
+.top { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-height: 0; }
+swan-text-pane { container: pane / inline-size; }

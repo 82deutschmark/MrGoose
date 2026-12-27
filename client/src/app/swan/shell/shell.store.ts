@@ -13,7 +13,6 @@ import { SCREENS } from '../desk/screens';
 import { SWAN_ARENA, SWAN_BRIDGE, SWAN_DESK, SWAN_DIALOGS } from '../desk/tokens';
 import { kept } from '../kit/kept';
 import { isInText, matches, rowOf } from './key-rows';
-import { SCREEN_LOADERS } from './registered';
 
 @Injectable({ providedIn: 'root' })
 export class ShellStore implements SwanShell {
@@ -27,8 +26,8 @@ export class ShellStore implements SwanShell {
   readonly wasSetUpSeen = (): boolean => this.setUpSeen();
 
   private readonly own: KeyRow[] = [
-    ...SCREENS.filter(screen => SCREEN_LOADERS[screen.id]).map(screen => rowOf(screen.shortcut, () => this.injector.get(SWAN_DESK).show(screen.id))),
-    ...(SCREEN_LOADERS.arena ? [rowOf('Ctrl+J', () => this.askAModel())] : []),
+    ...SCREENS.map(screen => rowOf(screen.shortcut, () => this.injector.get(SWAN_DESK).show(screen.id))),
+    rowOf('Ctrl+J', () => this.askAModel()),
     rowOf('Ctrl+R', () => undefined),
     rowOf('Ctrl+Shift+R', () => undefined),
   ];

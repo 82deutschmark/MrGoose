@@ -26,4 +26,5 @@ export const SWAN_MARKERS = token('SWAN_MARKERS');
 export const SWAN_COMPARE = token('SWAN_COMPARE');
 export const SWAN_MODELS = token('SWAN_MODELS');
 export const SWAN_CHAT = token('SWAN_CHAT');
+export const SWAN_TRANSFORM = token('SWAN_TRANSFORM');
 export const SWAN_TAKER = token('SWAN_TAKER');

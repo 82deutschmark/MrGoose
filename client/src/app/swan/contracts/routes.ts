@@ -43,16 +43,11 @@ export type ShellPartLoaders = { readonly [Name in 'chatRows' | 'modelCard' | 's
 /** Pages that are windows of their own, with a root component and providers of their own. They get none of the tokens. */
 export interface WindowLoaders { readonly compare: () => Promise<{ root: Type<unknown>; config: ApplicationConfig }>; }
 
-/**
- * shell/registered.ts, written once by the shell builder with a comment line in place of every row. Whoever builds a part
- * puts the row there. A row that is missing is a screen the shell does not list and whose shortcut does nothing, so the shell
- * builds and runs with none of them. When all are there the lead takes the three `Partial` away, and from then on a
- * missing row is an error of the compiler.
- */
+/** shell/registered.ts. A missing row is an error of the compiler. */
 export interface RegisteredFile {
-  SCREEN_LOADERS: Partial<ScreenLoaders>;
-  SHELL_PARTS: Partial<ShellPartLoaders>;
-  WINDOW_LOADERS: Partial<WindowLoaders>;
+  SCREEN_LOADERS: ScreenLoaders;
+  SHELL_PARTS: ShellPartLoaders;
+  WINDOW_LOADERS: WindowLoaders;
 }
 
 // ── Components one group builds and another places ──
@@ -81,8 +76,8 @@ export interface SharedParts {
   // results/ and tries/ and sites/ and arena/ (group 4b)
   brief: SharedPart<'swan-arena-brief', 'ArenaBriefComponent', 'arena/arena-brief.component.ts', { tab: SwanTabId }>;
   attempts: SharedPart<'swan-arena-attempts', 'ArenaAttemptsComponent', 'arena/arena-attempts.component.ts', { tab: SwanTabId }>;
-  runTable: SharedPart<'swan-run-table', 'RunTableComponent', 'results/run-table.component.ts', { runs: PastAttempt[]; selected: string | null; /** true */ showsScenario?: boolean }, { selectedChange: string }>;
-  runDetail: SharedPart<'swan-run-detail', 'RunDetailComponent', 'results/run-detail.component.ts', { summary: RunSummary; detail: RunDetail | null; challenge: string }>;
+  runTable: SharedPart<'swan-run-table', 'RunTableComponent', 'results/run-table.component.ts', { runs: PastAttempt[]; selected: string | null; /** true */ showsScenario?: boolean; /** By attempt: how many went out with it. */ together?: ReadonlyMap<string, number> }, { selectedChange: string }>;
+  runDetail: SharedPart<'swan-run-detail', 'RunDetailComponent', 'results/run-detail.component.ts', { summary: RunSummary | null; detail: RunDetail | null; challenge: string }>;
   tryBar: SharedPart<'swan-try-bar', 'TryBarComponent', 'tries/try-bar.component.ts', { tab: SwanTabId }>;
   /** The line under Write. */
   siteBar: SharedPart<'swan-site-bar', 'SiteBarComponent', 'sites/site-bar.component.ts', { tab: SwanTabId }>;
@@ -92,6 +87,10 @@ export interface SharedParts {
   // arena/ (group 4a), placed by Chat
   /** The live picture of a tab's page, with the button that brings Chrome forward. */
   arenaPage: SharedPart<'swan-arena-page', 'ArenaPageComponent', 'arena/arena-page.component.ts', { tab: SwanTabId }>;
+  /** What the tab has to say. `attempts`: Show Attempts was pressed. */
+  arenaNotices: SharedPart<'swan-arena-notices', 'ArenaNoticesComponent', 'arena/arena-notices.component.ts', { tab: SwanTabId }, { attempts: void }>;
+  /** Typed texts that something else wrote over. */
+  replacedBar: SharedPart<'swan-replaced-bar', 'ReplacedBarComponent', 'arena/replaced-bar.component.ts', { tab: SwanTabId }>;
 
   // markers/ (group 4e), placed by Arena and Chat
   markerColumn: SharedPart<'swan-marker-column', 'MarkerColumnComponent', 'markers/marker-column.component.ts', { screen: 'arena' | 'chat' }>;

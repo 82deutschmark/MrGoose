@@ -86,7 +86,8 @@ const CALLS = {
   glance: { take: nothing, patience: 2500, run: page => page.get('glance') },
   peek: { take: nothing, run: async page => { const seen = await page.get('peek'); return seen.folded ? { folded: true } : { folded: false, form: formOf(seen) }; } },
   look: { take: nothing, run: page => page.get('look') },
-  last: { take: nothing, run: async page => { const { field, used } = await page.get('last'); return field ? { field, used } : { field: null }; } },
+  // the page says when, on this computer's own clock; the contract wants how long ago
+  last: { take: nothing, run: async page => { const { field, used } = await page.get('last'); return field ? { field, used: Math.max(0, Date.now() - used) } : { field: null }; } },
 
   form: { take: nothing, run: async page => ({ form: formOf(await page.get('form')) }) },
   open: {

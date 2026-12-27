@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Mark Barney. MIT License; the whole text is in NOTICE.
 //
 // Changed for MrGoose, 27-Dec-2026, by Claude Opus 5.6: `lines` is a number (1 for a box of a single line); where, modelsAre,
-//          wouldSend and unshield are new, and send also compares the models and the site. electron/swan/page-driver.cjs puts this file in the page and calls it, and only
+//          wouldSend, passed and unshield are new, and send also compares the models and the site. electron/swan/page-driver.cjs puts this file in the page and calls it, and only
 //          electron/swan/send.cjs may ask for `send` and `sent`.
 //
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
@@ -121,8 +121,9 @@
 
   /** What the app is about to click, while it is clicking. Null the rest of the time, when the guard does nothing. */
   let guard = null;
+  const WINDOWS = '[role=dialog], [role=alertdialog], dialog';
   /** `sends` is true for Send itself, whose form is the attempt's, and 'window' for a form inside a window of the page. */
-  const isRightForm = (sent) => (guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest('[role=dialog], [role=alertdialog], dialog'));
+  const isRightForm = (sent) => (guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest(WINDOWS));
   const presses = { pointerdown: 'down', mousedown: 'down', pointerup: 'up', mouseup: 'up' };
 
   // Listening from the start, on the window, puts this ahead of every listener of the page's own.
@@ -148,6 +149,7 @@
   /** Counted in short steps, not one long wait: if the page hangs, a click that was held up still finds the guard there. */
   const arm = (target, sends = false) => {
     clearInterval(guard?.timer);
+    dropShield();   // or what is left of it would stop the app's own click
     const mine = { target, sends, landed: {}, steps: 12 };
     mine.timer = setInterval(() => { if ((mine.steps -= 1) <= 0) disarm(mine); }, 250);
     guard = mine;
@@ -577,15 +579,48 @@
 
   const attemptForm = () => form()?.closest('form') ?? null;
   const isSubmit = (item) => (item.tagName === 'BUTTON' && item.type === 'submit') || (item.tagName === 'INPUT' && /^(submit|image)$/.test(item.type));
-  /** Whether pressing this element would send: Send itself, any other submit button of its form, what is inside one, or its label. */
-  const wouldPress = (element) => {
-    const home = attemptForm(), send = sendButton();
-    const isOne = (item) => !!item && (item === send || (!!home && isSubmit(item) && item.form === home));
+  const isChallenge = () => /^\/arena\/challenge\/[^/]/.test(location.pathname);
+
+  /** When Send was pressed last, by whomever. A window of the page that is open after that may be its question whether to
+      send, so the picture answers none. Forgotten once QUESTION_TIME is over and no window is open. */
+  let pressedAt = null;
+  const QUESTION_TIME = 15000;
+  const isAsked = () => pressedAt !== null && [...document.querySelectorAll(WINDOWS)].some(isSeen);
+  const forgetPress = () => { if (pressedAt !== null && performance.now() - pressedAt > QUESTION_TIME && !isAsked()) pressedAt = null; };
+
+  /** Whether the words on a button, or the ones it has for screen readers, begin with one of these. A sign may stand before them. */
+  const startsWith = (item, words) => [item.textContent, item.getAttribute('aria-label'), item.tagName === 'INPUT' ? item.value : '']
+    .some((text) => new RegExp(`^[^\\p{L}]*(${words})(?!\\p{L})`, 'iu').test(squash(text ?? '')));
+  /** A plain button outside a window. Not one that opens a list, picks a scenario or is a choice: those are named after what
+      they hold, such as "Send mail". */
+  const isPlainButton = (item) => (item.tagName === 'BUTTON' || (item.tagName === 'INPUT' && /^(submit|image|button)$/.test(item.type)) || item.getAttribute('role') === 'button')
+    && ['', 'button'].includes(item.getAttribute('role') ?? '') && !item.matches('[data-behavior-switch], [aria-expanded], [aria-haspopup]') && !item.closest(WINDOWS);
+  const SENDS = 'send|launch|submit', ANSWERS = `yes|confirm|continue|${SENDS}`;
+  /** On a challenge, whatever is called what Send is called, in case the page builds it in another way. "Launch Batch" only
+      stages the models. */
+  const isNamedSend = (item) => isChallenge() && isPlainButton(item) && startsWith(item, SENDS) && item !== applyButton();
+  /** The form with Send in it was found for certain. Another form can stand before it, or Send outside of it. */
+  const isKnown = () => { const send = sendButton(); return !!send && startsWith(send, SENDS); };
+
+  /** Whether submitting this form would send. On a challenge whose own form or Send is not recognised, or is being redrawn, that
+      is every form outside a window. Pages without a challenge, such as the one to sign in, have nothing to send. */
+  const isSending = (one) => !!one && (one === attemptForm() || (one.closest(WINDOWS) ? isAsked()
+    : isChallenge() && (!isKnown() || [...one.elements].some((item) => isSubmit(item) && isNamedSend(item)))));
+  /** Whether this element, something it is inside, or what it is the label of is such a button. */
+  const isPartOf = (element, isOne) => {
     for (let at = element; at instanceof Element; at = at.parentElement ?? at.getRootNode().host) {
-      if (isOne(at) || (at.tagName === 'LABEL' && isOne(at.control))) return true;
+      if (isOne(at) || (at.tagName === 'LABEL' && at.control && isOne(at.control))) return true;
     }
     return false;
   };
+  /** Send itself, any other submit button of its form, or a button that is called what Send is called. */
+  const isSend = (item) => item === sendButton() || (isSubmit(item) && isSending(item.form)) || isNamedSend(item);
+  /** Whether pressing this would answer the page's question about the send. The question need not be in a window of the page, so
+      for a while after Send any button that says yes counts. */
+  const wouldAnswer = (element) => pressedAt !== null
+    && (isPartOf(element, (item) => item.matches(WINDOWS)) || (!isPartOf(element, (item) => item === sendButton())
+      && isPartOf(element, (item) => isPlainButton(item) && startsWith(item, ANSWERS) && item !== applyButton())));
+  const wouldPress = (element) => isPartOf(element, isSend) || wouldAnswer(element);
   const elementAt = (x, y) => {
     let found = document.elementFromPoint(x, y);
     for (let inner = found?.shadowRoot?.elementFromPoint(x, y); inner && inner !== found; inner = found.shadowRoot?.elementFromPoint(x, y)) found = inner;
@@ -598,21 +633,29 @@
   };
   /** Whether Enter would send from here. A menu, a list and a box of several lines in a form with surfaces keep their Enter. */
   const wouldEnter = (at) => {
-    const home = attemptForm(), isIn = !!home && !!at && (at.form === home || home.contains(at));
+    const isIn = isSending(at?.form) || isSending(at?.closest('form'));
     // The browser itself sends a form at Enter in anything typed as an input, tick boxes included.
     if (isIn && at.tagName === 'INPUT') return true;
     const isBox = at?.tagName === 'TEXTAREA' || at?.isContentEditable === true;
-    return isBox && !injections().length && (isIn || (!home && !at.closest('[role=dialog], dialog')));
+    return isBox && !injections().length && (isIn || (!isKnown() && !at.closest(WINDOWS)));
   };
 
-  /** Up while the app passes on one click or key of its owner's. In case the page moved after the look, it stops what would
-      still send. Never up while Send itself is aimed at. */
+  /** Up while the app passes on one click, key or text of its owner's, and for SHIELD_REST after it. In case the page moved
+      after the look, or submits a little later, it stops what would still send. Down before the app aims a click of its own. */
   let shield = null;
+  const SHIELD_REST = 1000;
   const dropShield = () => { clearTimeout(shield?.timer); shield = null; };
+  const holdShield = (mine, ms) => {
+    dropShield();
+    mine.timer = setTimeout(() => { if (shield === mine) shield = null; }, ms);
+    shield = mine;
+  };
   for (const type of ['click', 'submit']) {
     window.addEventListener(type, (event) => {
-      if (!shield || !(type === 'submit' ? event.target === attemptForm() : wouldPress(event.target))) return;
+      if (!(type === 'submit' ? isSending(event.target) : wouldPress(event.target))) return;
+      if (!shield) { pressedAt = performance.now(); return; }
       shield.stopped = true;
+      shield.asks = isAsked() || wouldAnswer(event.target);
       event.stopImmediatePropagation();
       event.preventDefault();
     }, { capture: true, passive: false });
@@ -720,7 +763,6 @@
     /** Aims at Send, if the form still holds exactly what was checked, with the same words for its models and the same site.
         The one place that lets a click through to it. */
     async send(scenario, values, model, site) {
-      dropShield();
       const isSame = () => {
         const now = boxes();
         return scenario === currentScenario() && !isChoosing() && modelText() === model && siteNow() === site
@@ -755,23 +797,32 @@
     },
     /** The scenario the page is on. */
     async where() { return { scenario: currentScenario() }; },
-    /** Whether a click at this point, or this key where the keyboard is, would send. Puts the shield up in either case. */
+    /** Whether a click at this point, or this key or text where the keyboard is, would send. Puts the shield up in any case.
+        `what` is point, enter, space, key, text, or breaks for a text of line breaks alone, which Chrome takes as Enter in a
+        box of one line. `asks`: it is refused because the page has a window open that may be asking about the send. */
     async wouldSend({ what, x, y, ctrl }) {
-      dropShield();
-      const mine = { stopped: false };
-      mine.timer = setTimeout(() => { if (shield === mine) shield = null; }, 5000);
-      shield = mine;
-      if (what === 'point') return { sends: wouldPress(elementAt(x, y)) };
-      if (what === 'key') return { sends: false };
+      holdShield({ stopped: false }, 5000);
+      forgetPress();
+      if (what === 'point') {
+        const target = elementAt(x, y), sends = wouldPress(target);
+        return { sends, asks: sends && (isAsked() || wouldAnswer(target)) };
+      }
+      if (what === 'key' || what === 'text') return { sends: false };
+      // The keyboard need not be in the window: a page can take Enter for it from anywhere.
+      if (isAsked()) return { sends: true, asks: true };
       const at = focused();
-      return { sends: wouldPress(at) || (what === 'enter' && (ctrl === true || wouldEnter(at))) };
+      if (wouldAnswer(at)) return { sends: true, asks: true };
+      return { sends: wouldPress(at) || (what === 'enter' && (ctrl === true || wouldEnter(at))) || (what === 'breaks' && at?.tagName === 'INPUT' && wouldEnter(at)) };
     },
-    /** The click or key is through. `stopped` means that the shield was needed. */
-    async unshield() {
-      const stopped = shield?.stopped === true;
-      dropShield();
-      return { stopped };
+    /** The click, key or text is through, or was refused. The shield stays a moment longer, for a page that submits late.
+        `stopped` means that it was needed so far. */
+    async passed() {
+      const mine = shield ?? { stopped: false };
+      holdShield(mine, SHIELD_REST);
+      return { stopped: mine.stopped, asks: mine.stopped && mine.asks === true };
     },
+    /** Takes the shield away at once, because the operator goes on in Chrome itself. */
+    async unshield() { dropShield(); return {}; },
     /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. */
     async sent() {
       const isGone = async () => {

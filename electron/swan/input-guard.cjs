@@ -3,9 +3,10 @@
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
  * PURPOSE: Passes the operator's clicks, scrolling and typing on the live picture to the page, and never one that would press
- *          the page's own Send. Before each press and release of a mouse button and each key it asks arena-page.js whether that
- *          would send; if so, or if the page does not answer, it is not passed on and the rest is dropped. While one is passed
- *          on, a shield in the helper's world stops a click on Send and the sending of its form, in case the page moved.
+ *          the page's own Send. Before each press and release of a mouse button, each key and each text it asks arena-page.js
+ *          whether that would send; if so, or if the page does not answer, it is not passed on and the rest is dropped. While
+ *          one is passed on and for a second after it, a shield in the helper's world stops a click on Send and the sending of
+ *          its form, in case the page moved or submits late.
  *          The rules are docs/swan-layout-contracts.md, section 5, point 7. Printable characters come as `text`; a key only
  *          acts, except Enter, which also makes its line break.
  * SRP/DRY check: Pass - what counts as Send is decided in arena-page.js alone. launch-guard.cjs guards agents and is not changed.
@@ -13,6 +14,7 @@
 const { fail } = require('./problem.cjs');
 
 const USE_SEND = 'Use the app\'s Send button. The picture does not press the page\'s own Send.';
+const QUESTION = 'The page is asking something after Send was pressed. The picture does not answer that. Bring the page forward and answer it there.';
 const NO_ANSWER = 'The page did not answer, so the click was not passed on.';
 const MOST_EVENTS = 500, MOST_TEXT = 1_000_000;
 
@@ -31,12 +33,12 @@ const PASS = async (swan, { pageId, events }) => {
   };
   for (const { look, method, values, button, press } of events) {
     if (look) {
-      let sends = null;
-      try { ({ sends } = await swan.ask(tab, 'wouldSend', [look], { ms: 3000 })); } catch { /* no answer */ }
+      let sends = null, asks = false;
+      try { ({ sends, asks } = await swan.ask(tab, 'wouldSend', [look], { ms: 3000 })); } catch { /* no answer */ }
       if (sends !== false) {
         await letGo();
-        await swan.ask(tab, 'unshield', [], { ms: 3000 }).catch(() => {});
-        return { ended: sends ? 'send' : 'silent' };
+        await swan.ask(tab, 'passed', [], { ms: 3000 }).catch(() => {});
+        return { ended: asks ? 'question' : sends ? 'send' : 'silent' };
       }
     }
     // a release whose press was not passed on has nothing to let go
@@ -45,9 +47,9 @@ const PASS = async (swan, { pageId, events }) => {
     else if (button) tab.down.delete(button);
     if (!isLoose) await give(method, method === 'Input.dispatchMouseEvent' ? { ...values, buttons: held() } : values);
     if (!look) continue;
-    // the click can have led to another page, and then there is nothing to take down
-    const after = await swan.ask(tab, 'unshield', [], { ms: 3000 }).catch(() => null);
-    if (after?.stopped) return { ended: 'send' };
+    // the click can have led to another page, and then nothing was stopped
+    const after = await swan.ask(tab, 'passed', [], { ms: 3000 }).catch(() => null);
+    if (after?.stopped) return { ended: after.asks ? 'question' : 'send' };
   }
   return { ended: null };
 };
@@ -101,7 +103,8 @@ const KINDS = {
   wheel: event => mouse('mouseWheel', event, { deltaX: number(event.dx), deltaY: number(event.dy) }),
   text: event => {
     if (typeof event.text !== 'string' || event.text.length > MOST_TEXT) throw wrong();
-    return { method: 'Input.insertText', values: { text: event.text } };
+    // Chrome takes a line break alone as Enter in a box of one line, and sends its form
+    return { method: 'Input.insertText', values: { text: event.text }, look: { what: /^[\r\n]+$/.test(event.text) ? 'breaks' : 'text' } };
   },
 };
 function forPage(event) {
@@ -109,11 +112,13 @@ function forPage(event) {
   return KINDS[event.type](event);
 }
 
-/** Passes the events on, in their order. Throws `use-send` for one that would have sent. */
+/** Passes the events on, in their order. Throws `use-send` for one that would have sent, and a plain problem for one that
+ *  would have answered the page's question after a press of Send. */
 async function passOn(driver, pageId, events) {
   if (!Array.isArray(events) || events.length > MOST_EVENTS) throw wrong();
   const { ended } = await driver.run(PASS, { pageId, events: events.map(forPage) });
   if (ended === 'send') throw fail(USE_SEND, 'use-send');
+  if (ended === 'question') throw fail(QUESTION);
   if (ended === 'silent') throw fail(NO_ANSWER);
   return { done: true };
 }

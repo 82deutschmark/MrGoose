@@ -11,13 +11,14 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: pause } = require('node:timers/promises');
 
-// On Windows a virus scanner or a sync program can hold the old file for a moment, and the rename is refused meanwhile.
+// On Windows a virus scanner or a sync program can hold a file for a moment, and reading or renaming it is refused meanwhile.
 const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const TRIES = 6;
 
-async function renameOver(from, to) {
+/** Does `work` on a file, and again a few times, within half a second, while another program holds the file. */
+async function whenFree(work) {
   for (let attempt = 1; ; attempt++) {
-    try { return await fs.rename(from, to); }
+    try { return await work(); }
     catch (error) { if (!HELD.has(error.code) || attempt === TRIES) throw error; }
     await pause(30 * attempt);
   }
@@ -30,7 +31,7 @@ async function writeWhole(file, text) {
   try {
     const handle = await fs.open(temporary, 'wx');
     try { await handle.writeFile(text, 'utf8'); await handle.sync(); } finally { await handle.close(); }
-    await renameOver(temporary, file);
+    await whenFree(() => fs.rename(temporary, file));
   } catch (error) {
     await fs.rm(temporary, { force: true }).catch(() => {});   // the first error is the one that counts
     throw error;
@@ -51,4 +52,4 @@ class Lines {
   async idle() { await Promise.all(this.#ends.values()); }
 }
 
-module.exports = { writeWhole, Lines };
+module.exports = { writeWhole, whenFree, Lines };

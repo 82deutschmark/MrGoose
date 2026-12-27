@@ -1,0 +1,15 @@
+/*
+ * Author: Claude Opus 5.6
+ * Date: 27-Dec-2026
+ * PURPOSE: The look of a panel on the Models screen: a thin edge and rows that run from side to side, unlike swan-card, which has a
+ *          margin inside.
+ * SRP/DRY check: Pass - TableCard and Note in ModelsView.swift, shared by the panels of models/.
+ */
+:host { display: block; min-width: 0; padding-bottom: 4px; border: 1px solid var(--swan-line); border-radius: 6px; background: var(--swan-panel); }
+:host(.off) { padding: 0; border-color: transparent; background: none; color: var(--swan-quiet); }
+swan-pane-header { white-space: pre; }
+:host(:not(.off)) swan-pane-header { margin-bottom: 2px; border-bottom: 1px solid var(--swan-line); }
+p { margin: 0; padding: 4px 12px; color: var(--swan-quiet); overflow-wrap: anywhere; user-select: text; }
+form { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; }
+form div { display: flex; justify-content: flex-end; gap: 6px; }
+.words { color: var(--swan-quiet); }

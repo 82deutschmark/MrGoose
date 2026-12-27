@@ -2,13 +2,12 @@
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
  * PURPOSE: The menu "Send To": a text to another screen, along with where it came from, or to the Library. It moves text inside
- *          the app only. Screens that are not registered are not offered.
+ *          the app only.
  * SRP/DRY check: Pass - SendMenu in Desk.swift. The menu is kit/menu, the moving is the Desk's.
  */
 import { Component, computed, inject, input } from '@angular/core';
 import type { MenuEntry, Origin, SharedParts, TakerId } from '../contracts';
 import { MenuComponent } from '../kit/menu.component';
-import { SCREEN_LOADERS } from '../shell/registered';
 import { TAKER_IDS, screenRow } from './screens';
 import { SWAN_DESK } from './tokens';
 
@@ -28,10 +27,8 @@ export class SendMenuComponent {
   private readonly desk = inject(SWAN_DESK);
 
   protected readonly entries = computed<MenuEntry[]>(() => {
-    const takers = TAKER_IDS.filter(id => id !== this.screen() && SCREEN_LOADERS[id]).map(item);
-    const library = this.screen() !== 'library' && SCREEN_LOADERS.library
-      ? [{ kind: 'item', id: 'library', label: `${screenRow('library').emoji} Save to Library` } as const] : [];
-    return takers.length && library.length ? [...takers, { kind: 'divider' }, ...library] : [...takers, ...library];
+    const takers = TAKER_IDS.filter(id => id !== this.screen()).map(item);
+    return this.screen() === 'library' ? takers : [...takers, { kind: 'divider' }, { kind: 'item', id: 'library', label: `${screenRow('library').emoji} Save to Library` }];
   });
 
   protected send(id: string): void {

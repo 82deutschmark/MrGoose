@@ -39,7 +39,12 @@ const CLOSE = async (swan, { pageId }) => {
   return { closed: true };
 };
 const RELOAD = async (swan, { pin, leave }) => { await swan.go(await swan.check(pin), null, leave); };
-const FRONT = async (swan, { pageId }) => { await swan.need(pageId).page.bringToFront(); };
+const FRONT = async (swan, { pageId }) => {
+  const tab = swan.need(pageId);
+  // from here on the operator presses in Chrome what they like, so nothing left of the picture's shield may stop it
+  await swan.ask(tab, 'unshield', [], { ms: 1000 }).catch(() => {});
+  await tab.page.bringToFront();
+};
 const NOTHING = async () => null;   // the states of the tabs come with every answer
 
 const checkedId = value => { if (typeof value !== 'string' || !ID.test(value)) throw fail('The app named no tab, so nothing was done.'); return value; };

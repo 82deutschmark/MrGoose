@@ -5,7 +5,7 @@
  *          a site into the zip the Arena takes. A zip is read in memory and never unpacked to disk. Names, number and size are
  *          checked before anything is written. Ported from Swan Singer's SiteFiles.swift.
  * SRP/DRY check: Pass - places on disk are SwanFolder. OrganizerFileEndpoints reads zips too, but takes only their text files.
- *          What else can be wrong with a site is checked in the client (core/site.ts).
+ *          What else can be wrong with a site is checked in the client (sites/site.ts).
  */
 using System.Globalization;
 using System.IO.Compression;

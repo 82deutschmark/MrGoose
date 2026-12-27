@@ -40,7 +40,7 @@ if (process.argv.includes('--mrgoose-swan')) {
         try { path = webUtils.getPathForFile(file); } catch { /* not a File: main says so */ }
         return ask('files:dropped', path);
       },
-      readText: call('files:readText'), showInFolder: call('files:showInFolder'), openSource: call('files:openSource'), openLink: call('files:openLink'),
+      readText: call('files:readText'), showInFolder: call('files:showInFolder'), openSource: call('files:openSource'), showSettings: call('files:showSettings'), openLink: call('files:openLink'),
     },
     page: {
       open: call('page:open'), close: call('page:close'), reload: call('page:reload'), states: call('page:states'), bringForward: call('page:bringForward'),

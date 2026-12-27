@@ -39,7 +39,6 @@ export class ScreenSlotComponent {
       let isWanted = true;
       onCleanup(() => { isWanted = false; });
       this.problem.set(null);
-      if (!load) { this.loaded.set(null); return; }
       load().then(
         screen => { if (isWanted) this.loaded.set(screen); },
         (error: unknown) => {

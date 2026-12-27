@@ -117,8 +117,8 @@ async function focusChallenge(bridge, url) {
   return { ok: true, focused: 'opened' };
 }
 /** Show the tab of a try (its first copy that is still open; `copy` picks one). Nothing is reloaded or written. */
-async function showTry(bridge, code, copy) {
-  const bound = boundTo(bridge);   // codes are counted per challenge: another challenge's tab can hold the same one
+async function showTry(bridge, code, copy, challenge = null) {
+  const bound = challenge || boundTo(bridge);   // codes are counted per challenge: another challenge's tab can hold the same one
   const mine = (await listTabs(bridge)).filter(t => { const y = tryOfTab(t); return y && y.code === code && (!copy || y.copy === copy) && (!bound || challengeOf(t.url) === keyOf(bound)); }).sort((a, b) => tryOfTab(a).copy - tryOfTab(b).copy);
   if (!mine.length) return { ok: true, found: false };
   await bridge.call('browser_tabs', { action: 'select', index: mine[0].index });   // also brings the tab to the front of the window

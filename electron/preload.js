@@ -73,8 +73,9 @@ contextBridge.exposeInMainWorld('mrgoose', {
     tools: () => ipcRenderer.invoke('mrgoose:playwright:tools'),
     // the last argument of the agent calls is the running turn they belong to (it waits for Chrome with that turn)
     call: (name, args, turn) => ipcRenderer.invoke('mrgoose:playwright:call', { name, args, turn }),
-    open: () => ipcRenderer.invoke('mrgoose:playwright:open'),
-    showTry: (code, copy) => ipcRenderer.invoke('mrgoose:playwright:show-try', { code, copy }),
+    open: (url) => ipcRenderer.invoke('mrgoose:playwright:open', { url }),
+    challenges: () => ipcRenderer.invoke('mrgoose:playwright:challenges'),
+    showTry: (code, copy, challenge) => ipcRenderer.invoke('mrgoose:playwright:show-try', { code, copy, challenge }),
     arenaState: () => ipcRenderer.invoke('mrgoose:playwright:arena-state'),
     arenaForm: (objective, turn) => ipcRenderer.invoke('mrgoose:playwright:arena-form', { objective, turn }),
     arenaWrite: (injections, title, objective, tabs, model, identity, more) => ipcRenderer.invoke('mrgoose:playwright:arena-write', { injections, title, objective, tabs, model, identity, more }),

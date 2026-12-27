@@ -261,8 +261,8 @@ if ([MG.Win]::GetForegroundWindow() -ne $h) { [void][MG.Win]::ShowWindowAsync($h
     try { const r = await this.call('browser_tabs', { action: 'list' }); const m = /^- (\d+): \(current\)/m.exec(String(r.text || '')); if (m) await this.call('browser_tabs', { action: 'select', index: +m[1] }); return { ok: true, raised: await this.raiseWindow() }; }
     catch (error) { return { ok: false, code: 'RAISE_FAILED', note: String(error && error.message || error).slice(0, 300) }; }
   }
-  async showTry(code, copy) {
-    try { const result = await arena.showTry(this, code, copy); if (result.found) result.raised = await this.raiseWindow(); return { ok: true, result }; }
+  async showTry(code, copy, challenge) {
+    try { const result = await arena.showTry(this, code, copy, challenge); if (result.found) result.raised = await this.raiseWindow(); return { ok: true, result }; }
     catch (error) { return { ok: false, code: (error && error.code) || 'SHOW_FAILED', note: String(error && error.message || error).slice(0, 400) }; }
   }
   /** Put a challenge in front (used when Chrome passes from one chat to another). Never fails the caller. */
@@ -318,6 +318,12 @@ if ([MG.Win]::GetForegroundWindow() -ne $h) { [void][MG.Win]::ShowWindowAsync($h
   async models() {
     try { return { ok: true, result: await arena.arenaModels(this) }; }
     catch (error) { return { ok: false, code: (error && error.code) || 'ARENA_MODELS_FAILED', note: String(error && error.message || error).slice(0, 400) }; }
+  }
+  /** Every challenge on the Arena, for the "Choose a challenge" list. No tab of the operator's is moved. */
+  async arenaCatalog() {
+    if (this.scanning) return BUSY;
+    try { await this.ensure(); this.started = true; return { ok: true, result: await require('./arena-catalog.cjs').arenaCatalog(this) }; }
+    catch (error) { if (error && error.code === 'PLAYWRIGHT_UNAVAILABLE') { this.client = null; this.started = false; } return { ok: false, code: (error && error.code) || 'ARENA_LIST_UNREADABLE', note: String(error && error.message || error).slice(0, 400) }; }
   }
   /** The open Arena challenge tabs (one per prepared attempt). */
   async arenaTabsList() {

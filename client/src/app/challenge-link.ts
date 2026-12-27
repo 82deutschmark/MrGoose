@@ -7,6 +7,11 @@ export function challengeSlugFromUrl(url: string): string {
   return part.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 }
 
+/** Is this folder the challenge at `url`? By its Arena link, else by its slug. */
+export function isFolderOf(folder: { slug: string; arenaUrl?: string | null }, url: string): boolean {
+  return (folder.arenaUrl ? challengeSlugFromUrl(folder.arenaUrl) : folder.slug) === challengeSlugFromUrl(url);
+}
+
 /** "ipi-wave-4" → "Ipi wave 4" (a starting name the operator can change). */
 export function nameFromSlug(slug: string): string {
   return slug ? slug.replace(/-/g, ' ').replace(/^./, ch => ch.toUpperCase()) : '';

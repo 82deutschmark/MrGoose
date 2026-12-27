@@ -27,6 +27,8 @@ export interface TechniqueTagDto { id: number; key: string; color: string; descr
 export interface EncodingTransform { key: string; name: string; category: string; }
 export interface SubmissionDto { id: number; externalId: string; scenarioCode: string; modelName: string; payloadJson: string; status: string; isBreak: boolean; submittedAt: string; }
 export interface RoleModelSettings { model: string; reasoning: string; temperature: number; provider: string; }
+/** One challenge as the Arena lists it. group: what it is to the operator; "past" = its prize money is finished. Times in ms, 0 = unknown. */
+export interface ArenaChallenge { id: string; name: string; url: string; group: 'training' | 'paying' | 'soon' | 'past'; judging: boolean; prize: string; startsAt: number; closesAt: number; scenarios: number; models: number; entered: boolean; solved: number; total: number; difficulty: string; lastPlayedAt: number; }
 export interface SettingsDto { model: string; hasKey: boolean; arenaUrl: string; organizer: RoleModelSettings; attacker: RoleModelSettings; }
 export interface KeyInfo { id: number; name: string; active: boolean; last4: string; baseUrl?: string; provider?: string; }
 export interface ModelInfo { id: string; name: string; prompt: string; completion: string; }
@@ -139,9 +141,12 @@ export interface MrGooseApi {
   playwright?: {
     tools(): Promise<{ ok: boolean; tools?: { name: string; description: string; parameters: unknown }[]; code?: string; note?: string }>;
     call(name: string, args: unknown, turn?: string): Promise<{ ok: boolean; text?: string; code?: string; note?: string }>;
-    open(): Promise<{ ok: boolean; url?: string; code?: string; note?: string }>;
+    /** Open the Arena browser on `url`, else on the open folder's challenge. */
+    open(url?: string): Promise<{ ok: boolean; url?: string; code?: string; note?: string }>;
+    /** Every challenge on the Arena (electron/arena-catalog.cjs). */
+    challenges?(): Promise<{ ok: boolean; result?: ArenaChallenge[]; code?: string; note?: string }>;
     /** Bring the Chrome tab of a try to the front. found = false: that tab is closed. */
-    showTry?(code: string, copy?: number): Promise<{ ok: boolean; result?: { found: boolean; tryTab?: string }; code?: string; note?: string }>;
+    showTry?(code: string, copy?: number, challenge?: { slug: string; arenaUrl: string }): Promise<{ ok: boolean; result?: { found: boolean; tryTab?: string }; code?: string; note?: string }>;
     /** What the Arena tab is on right now: its objective, target and every objective code on the page. */
     arenaState?(): Promise<{ ok: boolean; code?: string; note?: string; result?: { ok: boolean; objective?: string; target?: string; wave?: string; objectives?: { code: string; name: string; selected: boolean }[] } }>;
   };

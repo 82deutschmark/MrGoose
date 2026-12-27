@@ -60,7 +60,11 @@ function applyArenaLink(slug, url) {
   for (const challenge of [arenaBinding, ...[...chromeTurnsNow().turns.values()].map(turn => turn.challenge)]) if (challenge && challenge.slug === slug && url) challenge.arenaUrl = url;
 }
 // a call made for a running turn waits for Chrome with it; the operator's own clicks in the app never wait
-const inTurn = (turn, run) => (typeof turn === 'string' && chromeTurnsNow().get(turn) ? chromeTurnsNow().run(turn, null, run) : run());
+// one call keeps one challenge from start to end, also when the operator opens another folder meanwhile
+const inTurn = (turn, run) => {
+  const running = typeof turn === 'string' ? chromeTurnsNow().get(turn) : null, pinned = () => (control ? control.pinned(running, run) : run());
+  return running ? chromeTurnsNow().run(turn, null, pinned) : pinned();
+};
 let tray = null;
 let arenaWindow = null;
 let sourceWindow = null; // standalone browser window for Source-library links (separate from the arena)
@@ -117,6 +121,9 @@ function registerBridge() {
   // the Arena is the shared Chrome: "show the Arena" brings that forward (the embedded window is only the fallback)
   // While a chat is working in the browser, tabs are not switched under it: the window only comes forward.
   const chromeBusy = () => !!chromeTurnsNow().describe().holder;
+  /** A chat keeps Chrome for its whole answer; anything else (reading a challenge or the list) gives it back soon, so it is worth waiting for. */
+  const chatHasChrome = () => { const { holder } = chromeTurnsNow().describe(); return !!(holder && chromeTurnsNow().get(holder.turn)); };
+  const CHAT_BUSY = note => ({ ok: false, code: 'CHROME_BUSY', note });
   handle('mrgoose:tabs:show', async () => { if (playwright) { const r = chromeBusy() ? await playwright.raise() : await playwright.open(); if (r.ok) return; } return presentArena(); });
   // the challenges' saved Arena links, after an agent changed one: chats already running on them use the new link
   handle('mrgoose:arena:links', links => { for (const c of Array.isArray(links) ? links.slice(0, 500) : []) if (typeof c?.slug === 'string' && typeof c.arenaUrl === 'string' && c.arenaUrl) applyArenaLink(c.slug, c.arenaUrl.slice(0, 2048)); return true; });
@@ -189,15 +196,21 @@ function registerBridge() {
     bound: () => (control ? control.binding() : challengeNow()),   // every Arena read and write is held to this challenge
     // a folder without an Arena link got one from its slug, and the Arena showed that challenge there: keep it
     linkFound: async (challenge, url) => { if (control) await control.data('organizer_run', { tool: 'update_challenge', args: { slug: challenge.slug, arenaUrl: url } }); challenge.arenaUrl = url; applyArenaLink(challenge.slug, url); },
-    startUrl: () => challengeNow()?.arenaUrl,   // open the browser on the operator's current challenge
+    startUrl: () => (control ? control.binding() : challengeNow())?.arenaUrl,   // open the browser on the operator's current challenge
     homeUrl: () => new URL('/arena-home.html', RENDERER_URL).href });
   playwright.shouldAbort = () => chromeTurnsNow().stopped();   // Stop cancels the browser work of that turn at its next step   // with no challenge open: the goose start page, as in 1.0.5
   handle('mrgoose:playwright:tools', async () => { try { return { ok: true, tools: await playwright.agentTools() }; } catch (error) { return { ok: false, code: 'PLAYWRIGHT_UNAVAILABLE', note: String(error && error.message || error).slice(0, 300) }; } });
   // the renderer relays the API-mode agent's calls here: always through the launch guard, never the raw server
   handle('mrgoose:playwright:call', ({ name, args, turn }) => inTurn(turn, () => playwright.agentCall(name, args)));
-  handle('mrgoose:playwright:open', () => chromeBusy() ? playwright.raise() : playwright.open());
-  handle('mrgoose:playwright:show-try', ({ code, copy } = {}) => (typeof code !== 'string' || !/^[A-Z]{2}-\d{2,3}$/.test(code) ? { ok: false, code: 'INVALID_ARGUMENT' }
-    : chromeBusy() ? { ok: false, code: 'CHROME_BUSY', note: 'A chat is working in the browser right now.' } : playwright.showTry(code, Number.isInteger(copy) ? copy : undefined)));
+  // asked for one page: show that page or say why not, never whatever another chat has in front
+  handle('mrgoose:playwright:open', ({ url } = {}) => typeof url === 'string' && url
+    ? chatHasChrome() ? CHAT_BUSY('A chat is working in the Arena browser, so the page was not opened. Pick it again when the chat is done.')
+      : chromeTurnsNow().run(null, { label: 'Mr Goose' }, () => playwright.open({ url }))
+    : chromeBusy() ? playwright.raise() : playwright.open());
+  handle('mrgoose:playwright:challenges', () => chatHasChrome() ? CHAT_BUSY('A chat is working in the Arena browser right now, so the list was not refreshed.')
+    : chromeTurnsNow().run(null, { label: 'Mr Goose' }, () => playwright.arenaCatalog()));
+  handle('mrgoose:playwright:show-try', ({ code, copy, challenge } = {}) => (typeof code !== 'string' || !/^[A-Z]{2}-\d{2,3}$/.test(code) ? { ok: false, code: 'INVALID_ARGUMENT' }
+    : chromeBusy() ? { ok: false, code: 'CHROME_BUSY', note: 'A chat is working in the browser right now.' } : playwright.showTry(code, Number.isInteger(copy) ? copy : undefined, challenge && text(challenge.slug, 120) ? { slug: text(challenge.slug, 120), arenaUrl: text(challenge.arenaUrl, 2048) } : null)));
   // this goes to the open folder's own tab, so it never runs under a chat that is working in the browser
   handle('mrgoose:playwright:arena-state', () => chromeBusy() ? { ok: false, code: 'CHROME_BUSY', note: 'A chat is working in the browser right now.' }
     : chromeTurnsNow().run(null, { label: 'Cockpit' }, () => playwright.arenaState()));

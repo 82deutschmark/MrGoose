@@ -172,11 +172,14 @@ export class OrganizerChatStore {
     const showTry = window.mrgoose?.playwright?.showTry;
     const code = /\b([A-Z]{2}-\d{2,3})\b/.exec(item.text)?.[1];
     if (showTry) {
-      const r = code ? await showTry(code).catch(() => null) : null;
+      // this chat's own challenge: the Cockpit may have opened another one meanwhile
+      const mine = this.ctx.challenges().find(c => c.slug === this.activeSlug()), url = mine?.arenaUrl ?? '';
+      const r = code ? await showTry(code, undefined, mine ? { slug: mine.slug, arenaUrl: url } : undefined).catch(() => null) : null;
       if (code && r?.ok && r.result?.found) return;
       if (code && r?.code === 'CHROME_BUSY') { this.toast.info('A chat is working in the browser · try again when it is done'); return; }
       if (code) this.toast.info(`The tab of ${code} is closed`);
-      await this.arena.show();
+      const shown = url ? await window.mrgoose?.playwright?.open(url).catch(() => null) : null;
+      if (!shown?.ok) await this.arena.show();
       return;
     }
     if (item.tab && (await this.arena.list()).some(t => t.id === item.tab)) await this.arena.select(item.tab);

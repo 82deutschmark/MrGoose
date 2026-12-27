@@ -129,7 +129,13 @@ class LocalControl {
     }
   }
   clients() { return JSON.parse(fs.readFileSync(this.registryPath, 'utf8')); }
-  scanDesktop(challenge) { return this.scanChallenge(this.desktopClientId, challenge); }
+  /** Reads a challenge for the operator. It opens a tab in the shared Chrome, so it waits for a chat (or another read) that is using it. */
+  scanDesktop(challenge) {
+    const scan = () => this.scanChallenge(this.desktopClientId, challenge);
+    return this.turns && this.getPlaywright && this.getPlaywright() ? this.turns.run(null, { label: 'Mr Goose' }, scan) : scan();
+  }
+  /** Run one call on one challenge: its turn's, or the folder that is open when the call starts. */
+  pinned(turn, run) { return this.turnContext.run({ ...(turn || {}), challenge: (turn && turn.challenge) || this.openBinding() }, run); }
   executeDesktop(operation, args, turnId) {
     const client = this.clients().find(entry => entry.id === this.desktopClientId);
     if (!client) fail('UNAUTHORIZED');
@@ -494,7 +500,7 @@ class LocalControl {
     const turn = (this.turns && this.turns.get(turnId)) || null;
     // One call works on one challenge from start to end: its turn's, or the folder that is open when it gets the browser.
     // The operator can open another folder meanwhile; a try saved under one is then never written into the other.
-    const run = () => this.turnContext.run({ ...(turn || {}), challenge: (turn && turn.challenge) || this.openBinding() }, () => this.executeNow(client, operation, input));
+    const run = () => this.pinned(turn, () => this.executeNow(client, operation, input));
     if (!this.turns || !usesChrome(operation) || !(this.getPlaywright && this.getPlaywright())) return run();
     return this.turns.run(turnId, { label: client.name || 'another program' }, run);
   }
@@ -592,7 +598,9 @@ class LocalControl {
         const slug = this.binding()?.slug; if (!slug) fail('NO_CHALLENGE', 'Open a challenge folder first.');
         const env = pwBridge.env && worldIsHere(pwBridge) ? pwBridge.env : null;   // never another challenge's world
         let scenarioCode = env?.objective || '';
-        if (!scenarioCode) { const state = await pwBridge.arenaState(); const page = state.ok && state.result?.ok ? state.result : null; scenarioCode = (page?.objectives.find(o => o.selected)?.code) || ''; }
+        if (!scenarioCode) {
+          // this can switch tabs, so it waits for Chrome like every other page call (env_save itself does not hold it)
+          const look = () => pwBridge.arenaState(), state = await (this.turns ? this.turns.run(this.turnContext.getStore()?.id, { label: client.name || 'another program' }, look) : look()); const page = state.ok && state.result?.ok ? state.result : null; scenarioCode = (page?.objectives.find(o => o.selected)?.code) || ''; }
         return this.data('environment_save', { challengeSlug: slug, notes: args.notes, scenarioCode, fingerprint: env?.fingerprint || [] });
       }
       if (operation === 'env_read')       return pw(await pwBridge.envRead(args.site, { path: args.path, offset: args.offset }));

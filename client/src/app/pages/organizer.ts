@@ -14,13 +14,14 @@ import { ModelSettingsComponent } from '../model-settings.component';
 import { MarkdownPreviewComponent } from '../markdown-preview.component';
 import { ContextStore } from '../context.store';
 import { OnboardingStore } from '../welcome.component';
-import { challengeSlugFromUrl, nameFromSlug, newChallengeSlug } from '../challenge-link';
+import { challengeSlugFromUrl, isFolderOf, nameFromSlug, newChallengeSlug } from '../challenge-link';
 import { SelectComponent, SelectOption } from '../select.component';
 import { SegComponent, SegOption } from '../ui/seg.component';
 import { ChipComponent } from '../ui/chip.component';
 import { SkillsComponent } from '../ui/skills.component';
 import { ConfirmService } from '../ui/dialog.component';
-import { ClaudeModel, ClaudeStatus, KnowledgeNote, OrganizerDoc, OrganizerFileInfo, QuickActionDto } from '../models';
+import { ChallengePickerComponent } from '../challenge-picker.component';
+import { ArenaChallenge, ClaudeModel, ClaudeStatus, KnowledgeNote, OrganizerDoc, OrganizerFileInfo, QuickActionDto } from '../models';
 
 // Built-in skills (the "/" menu). Shown until the operator customises them (add / right-click edit),
 // after which the whole list is persisted server-side; "reset to default" restores these.
@@ -49,7 +50,7 @@ type Block = { kind: 'item'; v: ViewItem; i: number } | { kind: 'tools'; items: 
 
 @Component({
   selector: 'mg-assistant',
-  imports: [FormsModule, OrganizerFilesComponent, InspectorComponent, ModelSettingsComponent, MarkdownPreviewComponent, SelectComponent, SegComponent, ChipComponent, SkillsComponent],
+  imports: [FormsModule, OrganizerFilesComponent, InspectorComponent, ModelSettingsComponent, MarkdownPreviewComponent, SelectComponent, SegComponent, ChipComponent, SkillsComponent, ChallengePickerComponent],
   host: { '(document:keydown.escape)': 'skillsOpen.set(false); closeSheet(); menuFor.set(null)', '(document:click)': 'menuFor.set(null)' },
   template: `
     <section class="page agent-page">
@@ -59,7 +60,7 @@ type Block = { kind: 'item'; v: ViewItem; i: number } | { kind: 'tools'; items: 
           <button class="side-row new-chat" type="button" (click)="chat.newChat()" [disabled]="chat.uploading()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>New chat
           </button>
-          <button class="side-row new-challenge" type="button" (click)="openSheet()" [disabled]="chat.uploading()">
+          <button class="side-row new-challenge" type="button" (click)="chooseChallenge()" [disabled]="chat.uploading()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>New challenge
           </button>
           <div class="sessions-list">
@@ -114,6 +115,7 @@ type Block = { kind: 'item'; v: ViewItem; i: number } | { kind: 'tools'; items: 
           }
           <input #triesZipEl class="tries-zip" type="file" accept=".zip,application/zip" hidden (change)="importTries($event)" />
         </aside>
+      <mg-challenge-picker [(open)]="picking" (picked)="openArenaChallenge($event)" (pasteLink)="openSheet()" />
       @if (sheet(); as sh) {
         <div class="chal-scrim" (click)="closeSheet()">
           <form class="chal-sheet" (click)="$event.stopPropagation()" (submit)="saveSheet($event)" aria-labelledby="chal-sheet-title">
@@ -343,7 +345,7 @@ type Block = { kind: 'item'; v: ViewItem; i: number } | { kind: 'tools'; items: 
           <mg-skills [(actions)]="quickActions" [(open)]="skillsOpen" [disabled]="chat.streaming() || chat.uploading()" (run)="quick($event)" (persist)="persistQuickActions()" (reset)="resetActions()" />
           @if (waveEnded(); as w) {
             <div class="wave-ended" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>
-              <span>This wave has ended{{ w.dates ? ' (' + w.dates + ')' : '' }}.</span>
+              <span>The prize money for this one is finished{{ w.dates ? ' (' + w.dates + ')' : '' }}. You can still practise on it.</span>
               @if (!w.archived) { <button class="link" type="button" (click)="setArchived(w.slug, true)">Archive</button> }
             </div>
           }
@@ -833,6 +835,28 @@ export class OrganizerPage implements OnDestroy {
     e.stopPropagation();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     this.menuFor.set(this.menuFor()?.slug === slug ? null : { slug, x: r.left, y: r.bottom + 4 });
+  }
+
+  // Choose a challenge from the Arena's own list; the paste-a-link sheet below is for one that is not on it.
+  readonly picking = signal(false);
+  chooseChallenge() { if (window.mrgoose?.playwright?.challenges) this.picking.set(true); else this.openSheet(); }
+  /** One click: its folder (made when it is new), a chat in it, and its page in the Arena browser. */
+  async openArenaChallenge(c: ArenaChallenge) {
+    const mine = this.ctx.challenges().find(x => isFolderOf(x, c.url));
+    let slug = mine?.slug ?? '';
+    try {
+      if (!mine) {
+        slug = newChallengeSlug(c.url, c.name, new Set(this.ctx.challenges().map(x => x.slug)));
+        await this.api.createChallenge({ slug, name: c.name, arenaUrl: c.url });
+      } else if (mine.archived || !mine.arenaUrl) await this.api.patchChallenge(slug, { archived: false, ...(mine.arenaUrl ? {} : { arenaUrl: c.url }) });
+      await this.ctx.reloadList();
+    } catch { this.toast.err('Could not add the challenge.'); return; }
+    const last = this.chat.sessions().find(s => s.challengeSlug === slug);
+    if (last) this.chat.selectChat(last.id); else this.chat.newChat(slug);
+    this.openFolder(slug);
+    const shown = await window.mrgoose?.playwright?.open(c.url).catch(() => null);
+    if (shown && !shown.ok) this.toast.err(shown.note || 'Could not open the challenge in the Arena browser.');
+    if (!mine?.scenarios) void this.ctx.scan(slug, true);   // read its objectives in the background
   }
 
   // New challenge / edit sheet. Part 1: name + link; reading the page comes later.

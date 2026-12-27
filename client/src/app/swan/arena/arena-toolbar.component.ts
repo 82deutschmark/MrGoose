@@ -27,7 +27,7 @@ import { ArenaTabsStore } from './arena-tabs.store';
       <button swanButton type="button" title="Read the challenge again (Ctrl+R)" [disabled]="tab().busy() || !tab().slug()" (click)="tab().refresh()"><swan-icon name="refresh" [size]="12" />Refresh</button>
       <swan-marker-toggle />
       <button swanButton type="button" title="Hide the page's side panels" [attr.aria-pressed]="shared.simple()" (click)="store.setSimple(!shared.simple())">Simple Page</button>
-      <button swanButton type="button" title="Show or hide the Arena page" [attr.aria-pressed]="shared.showsPage()" (click)="shared.showsPage.set(!shared.showsPage())">Show Page</button>
+      <button swanButton type="button" [title]="shared.isApart ? 'Bring the Arena forward on the other screen' : 'Show or hide the Arena page'" [attr.aria-pressed]="shared.isApart ? null : shared.showsPage()" (click)="showPage()">Show Page</button>
       <swan-menu class="plain" label="More" help="More" [entries]="entries()" (picked)="pick($event)"><swan-icon name="more" /></swan-menu>
     </swan-pane-header>
   `,
@@ -59,7 +59,8 @@ export class ArenaToolbarComponent {
     refresh: () => this.tab().refresh(), result: () => this.tab().getResult(), ask: () => this.store.toggleDrawer(),
     new: () => this.store.add(), copy: () => this.store.copy(this.tab(), 1), next: () => this.store.step(1), previous: () => this.store.step(-1), close: () => this.store.close(this.tab()),
     // One tab alone has its row only above the page, and the row asks for the name.
-    rename: () => { this.shared.showsPage.set(true); this.store.renaming.set(this.tab().id); },
+    rename: () => { this.shared.showPage(); this.store.renaming.set(this.tab().id); },
   };
+  protected showPage(): void { if (this.shared.isApart) void this.tab().bringForward(); else this.shared.showsPage.set(!this.shared.showsPage()); }
   protected pick(id: string): void { this.works[id]?.(); }
 }

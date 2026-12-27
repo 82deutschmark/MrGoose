@@ -599,7 +599,7 @@ export class ArenaTab implements SwanArenaTab {
   }
 
   switchPage(): void {
-    this.shared.showsPage.set(true);
+    this.shared.showPage();
     void this.run(async job => { const scenario = this.scenario(); if (scenario) await this.open(scenario, job); return DONE; });
   }
 
@@ -628,7 +628,7 @@ export class ArenaTab implements SwanArenaTab {
   /** Puts the drafts in the page's form. Nothing is sent. */
   fill(): void {
     if (!this.texts.canFill() || !this.pageMatches()) return;
-    this.shared.showsPage.set(true);
+    this.shared.showPage();
     void this.run(async job => { await fillNow(this, job); return DONE; });
   }
   putInPage(fillings: Filling[], addMissing: boolean): Promise<Answer<{ boxes: FieldId[]; warning?: string }>> {

@@ -39,6 +39,13 @@ const CLOSE = async (swan, { pageId }) => {
   return { closed: true };
 };
 const RELOAD = async (swan, { pin, leave }) => { await swan.go(await swan.check(pin), null, leave); };
+/** In its own window the page has that window's size. page-picture.cjs gives it the picture's again. */
+const BARE = async (swan, { pageId }) => {
+  const tab = swan.need(pageId);
+  await swan.attach(tab);
+  await tab.cdp.send('Emulation.clearDeviceMetricsOverride');
+  tab.isBare = true;
+};
 const FRONT = async (swan, { pageId }) => {
   const tab = swan.need(pageId);
   // from here on the operator presses in Chrome what they like, so nothing left of the picture's shield may stop it
@@ -180,9 +187,12 @@ class SwanBridge {
     return [...this.tabs.values()].map(tab => tab.state).filter(Boolean);
   }
 
-  async bringForward({ tabId } = {}) {
+  /** `quiet`: only that tab in front of its window, which stays where it is. */
+  async bringForward({ tabId, quiet } = {}) {
     await this.alone(() => this.driver.run(FRONT, { pageId: this.need(tabId).pageId }), 3000);
+    if (quiet === true) return { done: true };
     await this.playwright.raiseWindow();
+    await this.alone(() => this.driver.run(BARE, { pageId: this.need(tabId).pageId }), 3000);
     return { done: true };
   }
 

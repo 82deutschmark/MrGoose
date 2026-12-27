@@ -50,3 +50,10 @@ The plan is `27-Dec-2026-swan-singer-layout-plan.md`; the rules for the code are
 2. Claude Code signs in with `CLAUDE_CODE_OAUTH_TOKEN` when it is set. Leaving that token out made Chat fail, because the stored sign-in had expired.
 3. Starting the app opens windows on the desktop. Tell Mark first, even when the PC looks idle.
 4. PDF text loses accented letters (`SourceEndpoints.ExtractPdfIsolated`). This is in both layouts, was there before, and was not changed.
+
+## 6. Added on 27-Dec-2026, after the hand-over
+
+1. Two screens (`electron/swan/two-screens.cjs`): Chrome starts on the widest screen as a normal window, the app on the other, and the app shows no picture of the page. Show Page brings Chrome forward. With one screen it works as before: Chrome off the screen, its page as a picture. The screens are looked at when MrGoose starts.
+2. Submit button beside Send (`submit-button.component.ts`, page call `handIn`): hands in every finished run on the page for judging and answers the page's "Submit for judging?".
+3. The picture on one screen fills its pane. The page gets that size inside Chrome, because Windows keeps a window no taller than the screen.
+4. Batch and Send were used once each on the tutorial. A plain chat, which has no form element, can be read and sent. Models the Arena has closed are left out of a batch and named.

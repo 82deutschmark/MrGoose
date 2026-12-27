@@ -33,7 +33,7 @@ const SLIM = 220;
     <swan-arena-toolbar />
     <div class="halves">
       <section class="panel" aria-label="Scenario" [class.wide]="!shared.showsPage()" [class.slim]="isSlim()" [style.width.px]="shared.showsPage() ? width() : null">
-        @if (!shared.showsPage() && store.tabs().length > 1) { <swan-arena-tab-row /> }
+        @if (!shared.showsPage() && (shared.isApart || store.tabs().length > 1)) { <swan-arena-tab-row /> }
         <!-- Another tab has boxes with the same names. Made anew for each, they share no cursor and no Undo. -->
         @for (tab of [store.front()]; track tab.id) {
           @if (!isSlim()) { <swan-arena-header [tab]="tab" /> }

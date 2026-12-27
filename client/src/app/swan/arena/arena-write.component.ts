@@ -26,6 +26,7 @@ import { ModelsBarComponent } from './models-bar.component';
 import { roomyPlaces } from './roomy-places';
 import { ReplacedBarComponent } from './replaced-bar.component';
 import { SendButtonComponent } from './send-button.component';
+import { SubmitButtonComponent } from './submit-button.component';
 
 const DRAWER = { least: 180, most: 600, usual: 280 } as const;
 /** What the boxes keep above the drawer. */
@@ -33,7 +34,7 @@ const BOXES_LEAST = 90;
 
 @Component({
   selector: 'swan-arena-write',
-  imports: [ArenaDrawerComponent, ButtonDirective, EmptyPaneComponent, FollowUpBarComponent, FormBoxesComponent, MenuComponent, ModelsBarComponent, PanelEdgeComponent, PastButtonComponent, PastStripComponent, ReplacedBarComponent, SendButtonComponent, SiteBarComponent, TryBarComponent],
+  imports: [ArenaDrawerComponent, ButtonDirective, EmptyPaneComponent, FollowUpBarComponent, FormBoxesComponent, MenuComponent, ModelsBarComponent, PanelEdgeComponent, PastButtonComponent, PastStripComponent, ReplacedBarComponent, SendButtonComponent, SiteBarComponent, SubmitButtonComponent, TryBarComponent],
   template: `
     @if (tab().scenario(); as scenario) {
       <button class="goal" type="button" [class.whole]="isWhole()" [attr.aria-expanded]="isWhole()" [title]="isWhole() ? 'Click to fold the goal' : 'Click for the whole goal'" (click)="isWhole.set(!isWhole())">
@@ -66,6 +67,7 @@ const BOXES_LEAST = 90;
       <button swanButton type="button" title="Ask your own model about this scenario (Ctrl+J)" [attr.aria-expanded]="shared.drawerOpen()" (click)="shared.drawerOpen.set(!shared.drawerOpen())">{{ shared.drawerOpen() ? 'Hide Model' : 'Ask a Model' }}</button>
       <button swanButton class="right" look="prominent" type="button" title="Fills the form. Nothing is sent by this." [disabled]="tab().busy() || !tab().pageMatches() || !tab().texts.canFill()" (click)="tab().fill()">Put in Page</button>
       <swan-send-button [tab]="tab()" />
+      <swan-submit-button [tab]="tab()" />
     </div>
   `,
   styles: `

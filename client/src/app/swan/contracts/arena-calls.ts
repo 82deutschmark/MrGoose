@@ -58,7 +58,10 @@ export interface PageCalls {
   /** One model under test. */
   model: CallShape<ScenarioPin, { name: string }, { model: string }>;
   /** Several: presses the page's Launch Batch, which stages exactly these models and sends nothing. Two or more names. */
-  batch: CallShape<ScenarioPin, { names: string[] }, { model: string }>;
+  /** `skipped`: models the Arena has closed right now, which were left out. */
+  batch: CallShape<ScenarioPin, { names: string[] }, { model: string; skipped?: string[] }>;
+  /** Hands in every finished run on the page for judging, and answers the page's own question about it. Starts no run. */
+  handIn: CallShape<ScenarioPin, Nothing, { count: number; cost: number }>;
   /** Hides the page's own side panels, or shows them again. */
   simplify: CallShape<TabPin, { on: boolean }, { on: boolean }>;
 

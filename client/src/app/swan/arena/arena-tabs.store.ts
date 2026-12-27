@@ -57,6 +57,9 @@ export class ArenaTabsStore implements SwanArena {
         this.shared.forgetAllBut(new Set(now.tabs.flatMap(tab => tab.slug ?? [])));
       });
     });
+    // On two screens Chrome shows the same tab as the app. When it cannot right now, nothing is lost: the next change does it.
+    const open = computed(() => (this.shared.isApart && this.front().page() ? this.front().id : null));
+    effect(() => { const tabId = open(); if (tabId) void this.world.bridge.page.bringForward({ tabId, quiet: true }); });
   }
 
   private restore(): ArenaTab[] {

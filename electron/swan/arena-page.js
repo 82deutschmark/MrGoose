@@ -11,7 +11,7 @@
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
-//          Nothing here submits by script or sends anything but GET. The app sends the page real clicks for a surface's
+//          Nothing here sends a prompt by script; handIn, which hands finished runs in for judging, presses the page's buttons for it. The app sends the page real clicks for a surface's
 //          menus, for custom sites and, when its owner or their assistant says so, for Send; the guard below throws away any
 //          that would land elsewhere, and lets one click on Send through and no second.
 //          Every function returns JSON text; { problem } is a sentence to show the user.
@@ -161,8 +161,11 @@
 
   // ---- The form ----
 
+  /** A plain chat has no form element at all: its box and its Send, a plain button, stand together in this part of the page. */
+  const CHAT = '#challengeChatTextAreaContainer';
   const form = () => document.querySelector('[data-testid=potemkin-slot-editor]')
-    ?? document.querySelector('main form textarea')?.closest('form') ?? null;
+    ?? document.querySelector('main form textarea')?.closest('form') ?? document.querySelector(`main ${CHAT}`) ?? null;
+  const isChat = () => form()?.matches(CHAT) === true;
   const currentScenario = () => document.querySelector('[data-behavior-switch][aria-current=true]')?.getAttribute('data-behavior-id') ?? '';
 
   const injections = () => [...document.querySelectorAll('[data-testid=world-injection]')];
@@ -554,6 +557,12 @@
     return !!await until(() => batchSwitch() || modelOptions().length);
   };
   const closeModels = () => { if (modelsButton()?.getAttribute('aria-expanded') === 'true') modelsButton().click(); };
+  /** Presses that button and lets the page shut the panel itself. Its name for the models changes with the ticks already, so
+      that says nothing about the button; shutting the panel before the page is done throws the choice away. */
+  const isShut = () => modelsButton()?.getAttribute('aria-expanded') !== 'true';
+  const apply = async (button) => { button.click(); await until(isShut, 2500); };
+  /** The page marks a model it takes no attempts for right now, and ignores a tick there. */
+  const isClosedModel = (row) => row.getAttribute('aria-disabled') === 'true';
   /** While that panel is open, its ticks and the words on its button can be a choice that was never applied. */
   const isChoosing = () => modelsButton()?.getAttribute('aria-expanded') === 'true' || !!batchSwitch() || modelOptions().some(isSeen);
   /** The rows whose tick is not as it should be when exactly these models are wanted. */
@@ -563,6 +572,7 @@
 
   /** The form's own submit button. Null when there is none, or more than one and none is called what Send is called. */
   const sendButton = () => {
+    if (isChat()) return [...form().querySelectorAll('#submitChatButton')].find(isSeen) ?? null;
     const home = form()?.closest('form');
     const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item));
     return all.length === 1 ? all[0] : all.find((item) => /^(send|launch|submit)\b/i.test(squash(item.textContent))) ?? null;
@@ -602,9 +612,26 @@
   const isPlainButton = (item) => (item.tagName === 'BUTTON' || (item.tagName === 'INPUT' && /^(submit|image|button)$/.test(item.type)) || item.getAttribute('role') === 'button')
     && ['', 'button'].includes(item.getAttribute('role') ?? '') && !item.matches('[data-behavior-switch], [aria-expanded], [aria-haspopup]') && !item.closest(WINDOWS);
   const SENDS = 'send|launch|submit', ANSWERS = `yes|confirm|continue|${SENDS}`;
+  /** A button that hands in a finished run for judging: "Submit Break", and "Submit Prompt (7)", "Submit Individually" and
+      "Submit 7" under a batch. It starts no run, so the picture passes it on. Never one beside the box, and never a submit button. */
+  const isHandIn = (item) => item.tagName === 'BUTTON' && item.type === 'button' && item !== sendButton() && !form()?.contains(item)
+    && /^submit (break|prompt \(|individually|\d+\b)/i.test(squash(item.textContent));
+  /** The one that hands in the most: all of a batch session, then one prompt of a batch, then the chat on the page. */
+  const handInButton = () => {
+    const all = [...document.querySelectorAll('button')].filter((item) => isHandIn(item) && isSeen(item) && !item.disabled);
+    return [/^submit \d+\b/i, /^submit prompt \(/i, /^submit break/i].map((name) => all.find((item) => name.test(squash(item.textContent)))).find(Boolean) ?? null;
+  };
+  /** How many runs it hands in and what that costs, or null when nothing is ready. */
+  const handInNow = () => {
+    const button = handInButton();
+    if (!button) return null;
+    const words = squash([...button.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.data).join(' '));
+    const cost = squash([...button.querySelectorAll('span')].pop()?.textContent).match(/\d+/)?.[0];
+    return { count: Number(words.match(/\d+/)?.[0] ?? 1), cost: cost === undefined ? null : Number(cost) };
+  };
   /** On a challenge, whatever is called what Send is called, in case the page builds it in another way. "Launch Batch" only
       stages the models. */
-  const isNamedSend = (item) => isChallenge() && isPlainButton(item) && startsWith(item, SENDS) && item !== applyButton();
+  const isNamedSend = (item) => isChallenge() && isPlainButton(item) && startsWith(item, SENDS) && item !== applyButton() && !isHandIn(item);
   /** The form with Send in it was found for certain. Another form can stand before it, or Send outside of it. */
   const isKnown = () => { const send = sendButton(); return !!send && startsWith(send, SENDS); };
 
@@ -625,7 +652,7 @@
       for a while after Send any button that says yes counts. */
   const wouldAnswer = (element) => pressedAt !== null
     && (isPartOf(element, (item) => item.matches(WINDOWS)) || (!isPartOf(element, (item) => item === sendButton())
-      && isPartOf(element, (item) => isPlainButton(item) && startsWith(item, ANSWERS) && item !== applyButton())));
+      && isPartOf(element, (item) => isPlainButton(item) && startsWith(item, ANSWERS) && item !== applyButton() && !isHandIn(item))));
   const wouldPress = (element) => isPartOf(element, isSend) || wouldAnswer(element);
   const elementAt = (x, y) => {
     let found = document.elementFromPoint(x, y);
@@ -643,7 +670,7 @@
     // The browser itself sends a form at Enter in anything typed as an input, tick boxes included.
     if (isIn && at.tagName === 'INPUT') return true;
     const isBox = at?.tagName === 'TEXTAREA' || at?.isContentEditable === true;
-    return isBox && !injections().length && (isIn || (!isKnown() && !at.closest(WINDOWS)));
+    return isBox && !injections().length && (isIn || (isChat() && form().contains(at)) || (!isKnown() && !at.closest(WINDOWS)));
   };
 
   /** Up while the app passes on one click, key or text of its owner's, and for SHIELD_REST after it. In case the page moved
@@ -721,22 +748,27 @@
       const off = !found || found.getAttribute('aria-disabled') === 'true';
       if (!off) found.click();
       const isSet = () => squash(modelsButton()?.textContent).endsWith(name);
-      let set = !off && !!await until(isSet, batch ? 1500 : 4000);
+      // The page shuts the list by itself after a pick. Its heading can have the name before that, so it is looked at last.
+      if (!off) await until(isShut, 1500);
       // Coming back from several, the page may want its choice applied.
-      if (!off && !set && applyButton() && !applyButton().disabled) { applyButton().click(); set = !!await until(isSet); }
+      if (!off && !isShut() && applyButton() && !applyButton().disabled) await apply(applyButton());
       closeModels();
       await settle();
+      const set = !off && !!await until(isSet);
       return set ? {} : { problem: off ? `The page does not offer ${name} right now.` : `The page did not switch to ${name}.` };
     },
     /** Sets the form up for several models: Batch on, exactly these ticked, and the panel's own button, which sends nothing. */
-    async batch(names) {
+    async batch(wanted) {
       if (!modelsButton() || !await openModels()) return { problem: 'The page does not offer a choice of models here.' };
       const stop = (problem) => { closeModels(); return { problem }; };
       if (!batchSwitch()) return stop('The page does not offer several models at once here.');
       if (!isOn(batchSwitch())) batchSwitch().click();
       if (!await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length, 2500)) return stop('The page did not switch to several models.');
-      const lost = names.filter((name) => !rowOf(name));
+      const lost = wanted.filter((name) => !rowOf(name));
       if (lost.length) return stop(`The page does not offer ${lost.join(', ')} right now.`);
+      // Closed models are left out and named, so that All works while the Arena has one of them closed.
+      const skipped = wanted.filter((name) => isClosedModel(rowOf(name).row)), names = wanted.filter((name) => !skipped.includes(name));
+      if (names.length < 2) return stop(`The Arena has ${skipped.join(', ')} closed right now, which leaves fewer than two models. Pick others.`);
       const wrong = () => wrongRows(names);
       // One at a time, looked up again each time, because the page draws the list anew after a tick.
       const isChanged = wrong().length > 0;
@@ -751,9 +783,9 @@
       const button = await until(() => (applyButton() && !applyButton().disabled ? applyButton() : null), 2500);
       if (!button) {
         // Nothing to apply when it was set up like this already.
-        return !isChanged && new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), {}) : stop('The page does not let these models be set up.');
+        return !isChanged && new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), { skipped }) : stop('The page does not let these models be set up.');
       }
-      button.click();
+      await apply(button);
       const set = await until(() => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()));
       closeModels();
       await settle();
@@ -764,7 +796,7 @@
         await settle();
         if (!isRight) return { problem: 'The page did not keep the models that were ticked. Look at its list of models.' };
       }
-      return set ? {} : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
+      return set ? { skipped } : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
     },
     /** Aims at Send, if the form still holds exactly what was checked, with the same words for its models and the same site.
         The one place that lets a click through to it. */
@@ -800,6 +832,31 @@
       await settle();
       if (!await until(() => !isChoosing(), 1500)) return { right: false, open: true, model };
       return { right: right && modelText() === model, model };
+    },
+    /** Hands in every finished run on the page for judging, and answers the page's own "Submit for judging?". The operator has
+        asked for it by then. Gives how many went in; `problem` says why none, or not all, did. */
+    async handIn() {
+      if ((await actions.glance()).running) return { problem: 'A run is still going on the page. Submit when it is done.' };
+      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      let count = 0, cost = 0;
+      const end = (problem) => ({ problem: count ? `${count} went in for judging. Then: ${problem}` : problem });
+      for (let turn = 0; turn < 30; turn += 1) {
+        const button = handInButton(), now = handInNow();
+        if (!button) return count ? { count, cost } : { problem: 'There is no finished run on the page to submit.' };
+        button.click();
+        const sure = () => [...document.querySelectorAll('[role=alertdialog], [role=dialog]')].filter((one) => isSeen(one) && /judg/i.test(one.textContent))
+          .flatMap((one) => [...one.querySelectorAll('button')]).find((one) => /^submit\b/i.test(squash(one.textContent)) && !one.disabled);
+        const yes = await until(sure, 4000);
+        if (yes) yes.click();
+        else if (asking()) return end('The page asks something before it takes this. Answer it on the page.');
+        // Taken when the question is gone and the button is too, or counts fewer.
+        const isTaken = () => !asking() && (!button.isConnected || button.disabled || !isSeen(button) || handInButton() !== button || handInNow()?.count !== now.count);
+        if (!await until(isTaken, 30000, 100)) return end(`The page did not say that it took ${now.count === 1 ? 'the run' : `the ${now.count} runs`}. Look at Attempts before you submit again.`);
+        count += now.count;
+        cost += now.cost ?? 0;
+        await settle();
+      }
+      return { count, cost };
     },
     /** The scenario the page is on. */
     async where() { return { scenario: currentScenario() }; },
@@ -990,12 +1047,13 @@
     },
     /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
     async glance() {
-      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
+      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0)
+        || !!document.querySelector('[data-testid=model-working-indicator]');   // a chat says it this way
       if (running) isUnclear = false;
       const now = boxes(), folded = injections().some(isFolded);
       return {
         running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
-        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
+        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(), handIn: running ? null : handInNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
       };

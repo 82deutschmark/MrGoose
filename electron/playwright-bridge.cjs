@@ -50,12 +50,12 @@ class PlaywrightBridge {
   /** bound: the challenge folder this call works for ({ slug, name, arenaUrl }) or null; linkFound: saves a link confirmed
    *  for a folder that had none.
    *  @param {{cli:string, profile:string, command?:string, startUrl?:() => (string|null|undefined), bound?:() => (object|null), linkFound?:(challenge:object, url:string) => Promise<void>}} o */
-  constructor({ cli, profile, command = 'node', startUrl, bound = () => null, linkFound = async () => {}, homeUrl = null, uploadRoot = null, extraArgs = [], tucked = () => false }) {
+  constructor({ cli, profile, command = 'node', startUrl, bound = () => null, linkFound = async () => {}, homeUrl = null, uploadRoot = null, extraArgs = [], windowArgs = () => null }) {
     this.cli = cli;
     this.profile = profile;
     this.command = command;
     this.extraArgs = extraArgs;   // tests: e.g. --headless
-    this.tucked = tucked;         // Swan Singer layout: it shows the page inside the app, so Chrome's own window starts off the screen
+    this.windowArgs = windowArgs; // Swan Singer layout: where Chrome's window starts (electron/swan/two-screens.cjs); null leaves it to Chrome
     this.homeUrl = homeUrl;       // the start page (goose, tiles) shown when no challenge is open, as in the 1.0.5 Arena window
     // Agents never call Playwright directly: agentCall()/agentTools() go through the guard. this.call() is for Mr Goose's own code only.
     this.guard = new LaunchGuard({ call: (name, args) => this.call(name, args), origins: () => [this.startUrl?.()].filter(Boolean), uploadRoot });
@@ -84,12 +84,12 @@ class PlaywrightBridge {
       const initScript = path.join(path.dirname(this.profile), 'mrgoose-launch-guard.js');
       fs.mkdirSync(path.dirname(initScript), { recursive: true });
       fs.writeFileSync(initScript, INIT_SCRIPT);
-      // Off the screen and not minimised: a minimised Chrome draws nothing, and the layout's picture needs its drawing.
+      // With one screen: off the screen and not minimised. A minimised Chrome draws nothing, and the layout's picture needs its drawing.
       // raiseWindow() brings it back onto the screen when the operator asks for it.
-      const place = [];
-      if (this.tucked()) {
+      const place = [], args = this.windowArgs();
+      if (args) {
         const file = path.join(path.dirname(this.profile), 'mrgoose-browser-tucked.json');
-        fs.writeFileSync(file, JSON.stringify({ browser: { launchOptions: { args: ['--window-position=-20000,-20000', '--window-size=1440,960'] } } }));
+        fs.writeFileSync(file, JSON.stringify({ browser: { launchOptions: { args } } }));
         place.push('--config', file);
       }
       const proc = spawn(this.command, [this.cli, '--port', '0', '--browser', 'chrome', '--shared-browser-context', '--user-data-dir', this.profile, '--init-script', initScript,
@@ -245,7 +245,7 @@ Add-Type -Namespace MG -Name Win -MemberDefinition '[DllImport("user32.dll")] pu
 $h = $p.MainWindowHandle
 if ([MG.Win]::IsIconic($h)) { [void][MG.Win]::ShowWindowAsync($h, 9) }
 $r = New-Object int[] 4
-# off the screen on purpose (see tucked): back to where it can be seen, at the size it has
+# off the screen on purpose (see windowArgs): back to where it can be seen, at the size it has
 if ([MG.Win]::GetWindowRect($h, $r) -and $r[0] -lt -15000 -and -not [MG.Win]::IsIconic($h)) { [void][MG.Win]::SetWindowPos($h, [IntPtr]::Zero, 60, 40, 0, 0, 5) }
 [void][MG.Win]::SetForegroundWindow($h)
 if ([MG.Win]::GetForegroundWindow() -ne $h) { [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id); Start-Sleep -Milliseconds 150 }

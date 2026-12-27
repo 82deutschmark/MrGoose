@@ -112,8 +112,9 @@ const CALLS = {
   },
   batch: {
     pinned: true, take: ({ names }) => ({ names: namesOf(names) }),
-    run: async (page, { names }) => { await page.get('batch', [names], 45000); return modelNow(page); },
+    run: async (page, { names }) => { const { skipped = [] } = await page.get('batch', [names], 45000); return { ...await modelNow(page), skipped }; },
   },
+  handIn: { pinned: true, take: nothing, run: async page => { const { count, cost } = await page.get('handIn', [], 90000); return { count, cost }; } },
   simplify: {
     take: ({ on }) => { if (typeof on !== 'boolean') throw wrong('on or off'); return { on }; },
     run: async (page, { on }) => { await page.get('simplify', [on]); return { on }; },

@@ -43,7 +43,7 @@ const spotsOf = (fillings: Filling[]): Spot[] => fillings.flatMap(({ target }) =
 /** Texts straight into the page's boxes, adding the surfaces that are missing first. The form is read again before that, because
  *  something may have been typed on the page itself. What an answer writes over stays in reach, unless it was an earlier answer. */
 export async function putNow(tab: ArenaTab, fillings: Filling[], addMissing: boolean, job: TabJob): Promise<{ boxes: FieldId[]; warning?: string }> {
-  tab.shared.showsPage.set(true);
+  tab.shared.showPage();
   const scenario = tab.scenario();
   if (!scenario) throw new Trouble('Open a challenge on the page first.');
   let form = await tab.readForm(job);
@@ -104,10 +104,12 @@ export async function addSurface(tab: ArenaTab, place: Place, job: TabJob): Prom
 export async function setModels(tab: ArenaTab, names: string[], job: TabJob): Promise<void> {
   if (!names.length) throw new Trouble('Pick at least one model.');
   const scenario = tab.form()?.scenario || tab.scenarioId();
+  let skipped: string[] = [];
   await keepingTexts(tab, job, async () => {
-    if (names.length === 1) await job.ask('model', { name: names[0] }, scenario); else await job.ask('batch', { names }, scenario);
+    if (names.length === 1) await job.ask('model', { name: names[0] }, scenario); else skipped = (await job.ask('batch', { names }, scenario)).skipped ?? [];
   });
-  tab.batch.set(names.length === 1 ? [] : names);
+  tab.batch.set(names.length === 1 ? [] : names.filter(name => !skipped.includes(name)));
+  if (skipped.length) tab.problem.set(joined(tab.problem() ?? '', `Left out, because the Arena has it closed right now: ${listed(skipped)}. The other models are set up.`));
   tab.wantsModels.set([]);
   tab.saw(await job.ask('glance', {}));
 }

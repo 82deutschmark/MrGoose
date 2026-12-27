@@ -12,7 +12,7 @@ import type { AttachmentKind, ChatMessage, FieldId, Filling, FormField, Origin, 
 import { fillingsInBlocks } from '../core/fillings';
 import { markupOf } from '../core/markup';
 import { fieldId, fieldNames, formProblems, scenarioCode, tagOf } from '../core/surfaces';
-import { SWAN_ARENA, SWAN_DESK } from '../desk/tokens';
+import { SWAN_ARENA, SWAN_BRIDGE, SWAN_DESK } from '../desk/tokens';
 import { kept } from '../kit/kept';
 import { KINDS, isSameScenario, mayMendAgain, mendByItself, mendWhenAsked, problemsNear, unseen } from './conversations';
 import { ChatStore } from './chat.store';
@@ -31,8 +31,10 @@ export class ChatArenaStore {
   readonly sees = kept<AttachmentKind[]>('chat.sees', KINDS);
   /** Whether what an answer writes for the page's boxes goes into them by itself. Sending is never part of it. */
   readonly fillsPage = kept('chat.fillsPage', true);
+  /** Chrome is on a screen of its own, so its page is not beside the conversation too. */
+  readonly isApart = inject(SWAN_BRIDGE, { optional: true })?.twoScreens === true;
   /** The Arena page beside the conversation. */
-  readonly showsPage = kept('chat.showsPage', true);
+  readonly showsPage = this.isApart ? signal(false) : kept('chat.showsPage', true);
   /** A question is being put together. */
   readonly isAsking = signal(false);
   /** The tab each chat was last asked in. The question is about that tab, and so is its answer, whichever is in front by then. */
@@ -123,7 +125,7 @@ export class ChatArenaStore {
 
   /** For the buttons under an answer. The tab says by itself what went wrong. */
   put(fillings: Filling[]): void {
-    this.showsPage.set(true);
+    if (!this.isApart) this.showsPage.set(true);
     void this.tab().putInPage(fillings, true);
   }
 
@@ -135,7 +137,7 @@ export class ChatArenaStore {
     if (!tab || !this.fillsPage() || !isStillOn()) return;
     const scenario = tab.scenario(), fillings = scenario ? fillingsInBlocks(markupOf(answer.text), tab.pageMatches() ? tab.form() : null, scenario) : [];
     if (!fillings.length) return;
-    if (this.injector.get(SWAN_DESK).screen() === 'chat' && tab.id === this.tab().id) this.showsPage.set(true);
+    if (!this.isApart && this.injector.get(SWAN_DESK).screen() === 'chat' && tab.id === this.tab().id) this.showsPage.set(true);
     // Whatever the page is doing has its turn first.
     for (let waited = 0; waited < TURN_PATIENCE && tab.busy(); waited += TURN_STEP) await pause(TURN_STEP);
     if (tab.busy() || !isStillOn()) return;

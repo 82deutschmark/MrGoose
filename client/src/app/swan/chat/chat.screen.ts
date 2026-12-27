@@ -36,7 +36,7 @@ const WRITTEN = 'written', DELETE = 'delete';
       <h1>{{ chat.current()?.title ?? 'Chat' }}</h1>
       <button swanButton type="button" title="Start a new chat (Ctrl+N)" (click)="chat.newChat()"><swan-icon name="plus" [size]="12" />New Chat</button>
       <swan-marker-toggle />
-      <button swanButton type="button" title="Show or hide the Arena page" [attr.aria-pressed]="arena.showsPage()" (click)="arena.showsPage.set(!arena.showsPage())">Show Page</button>
+      @if (!arena.isApart) { <button swanButton type="button" title="Show or hide the Arena page" [attr.aria-pressed]="arena.showsPage()" (click)="arena.showsPage.set(!arena.showsPage())">Show Page</button> }
       <swan-menu class="plain" label="More" help="More" [entries]="more()" (picked)="pick($event)"><swan-icon name="more" /></swan-menu>
     </header>
     <div class="columns" [class.with-markers]="markers.open()" [class.with-page]="arena.showsPage()">

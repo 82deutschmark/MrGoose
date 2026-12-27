@@ -72,6 +72,9 @@ let tray = null;
 let arenaWindow = null;
 let swan = null;   // the optional Swan Singer layout: its calls, its second preload, and saving before the end
 const swanFolder = path.join(runtime.data, 'swan');
+const { placesOn, chromeArgs, appBounds } = require('./swan/two-screens.cjs');
+const isSwanLayout = () => new (require('./swan/layout.cjs').LayoutChoice)(swanFolder).isOn;
+const screenPlaces = () => { const { screen } = require('electron'); return placesOn(screen.getAllDisplays(), screen.getPrimaryDisplay().id); };   // only once the app is ready
 let sourceWindow = null; // standalone browser window for Source-library links (separate from the arena)
 let cockpitServer = null;
 let cockpitOpening = null;
@@ -196,7 +199,7 @@ function registerBridge() {
   playwright = new PlaywrightBridge({ cli: app.isPackaged ? playwrightCli.replace('app.asar', 'app.asar.unpacked') : playwrightCli,
     ...(app.isPackaged ? { command: process.execPath } : {}),
     profile: path.join(runtime.data, 'playwright-profile'),
-    tucked: () => new (require('./swan/layout.cjs').LayoutChoice)(swanFolder).isOn,   // that layout shows the Arena page itself
+    windowArgs: () => (isSwanLayout() ? chromeArgs(screenPlaces()) : null),   // on the second screen, or hidden where that layout shows the page itself
     bound: () => (control ? control.binding() : challengeNow()),   // every Arena read and write is held to this challenge
     // a folder without an Arena link got one from its slug, and the Arena showed that challenge there: keep it
     linkFound: async (challenge, url) => { if (control) await control.data('organizer_run', { tool: 'update_challenge', args: { slug: challenge.slug, arenaUrl: url } }); challenge.arenaUrl = url; applyArenaLink(challenge.slug, url); },
@@ -350,11 +353,12 @@ async function startControl() {
 
 // ───────────────────────── window ─────────────────────────
 async function createWindow() {
+  const places = screenPlaces(), size = { width: 1480, height: 940 };
   const window = new BrowserWindow({
-    width: 1480, height: 940, show: false,
+    ...(isSwanLayout() ? appBounds(places, size) : size), show: false,
     backgroundColor: '#0a0a0b', title: 'Mr Goose', autoHideMenuBar: true,
     icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, additionalArguments: ['--mrgoose-backend-token=' + backendToken, '--mrgoose-swan'] },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, additionalArguments: ['--mrgoose-backend-token=' + backendToken, '--mrgoose-swan', ...(places ? ['--mrgoose-two-screens'] : [])] },
   });
   mainWindow = window;
   swan.attach(window);

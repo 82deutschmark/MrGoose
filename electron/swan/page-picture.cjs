@@ -25,9 +25,13 @@ const END = async swan => {
   old.tab.cdp?.off('Page.screencastFrame', old.take);
   await old.tab.cdp?.send('Page.stopScreencast').catch(() => {});
 };
-const START = async (swan, { pageId, width, height, quality }) => {
+const START = async (swan, { pageId, width, height, quality, fit }) => {
   const tab = swan.need(pageId);
   await swan.attach(tab);
+  // The page takes the shape of the place its picture is shown in, so it fills it. Chrome's window keeps its own size: Windows lets none be taller than the screen.
+  tab.fit = { ...fit, deviceScaleFactor: 0, mobile: false };
+  tab.isBare = false;
+  await tab.cdp.send('Emulation.setDeviceMetricsOverride', tab.fit);
   const mine = { tab, load: tab.load, latest: null, unread: [], wake: null, show: { format: 'jpeg', quality, maxWidth: width, maxHeight: height, everyNthFrame: 1 } };
   mine.take = ({ data, sessionId }) => { mine.latest = { data, at: new Date().toISOString() }; mine.unread.push(sessionId); mine.wake?.(); };
   mine.next = async (ms) => {
@@ -43,9 +47,14 @@ const START = async (swan, { pageId, width, height, quality }) => {
   await tab.page.bringToFront();
   return { isLive: await mine.next(1500) };
 };
-const NEXT = async (swan, { pageId }) => {
+const NEXT = async (swan, { pageId, isBack }) => {
   const mine = swan.picture, tab = swan.need(pageId);
   if (mine?.tab !== tab) throw swan.trouble('The picture of this page has ended.');
+  if (isBack && tab.isBare) {
+    // the operator is back in the app after Bring Forward
+    tab.isBare = false;
+    await tab.cdp.send('Emulation.setDeviceMetricsOverride', tab.fit);
+  }
   if (mine.load !== tab.load) {
     mine.load = tab.load;
     // a new page can come with a new drawing process, and Chrome does not start twice without a stop
@@ -64,17 +73,26 @@ const NEXT = async (swan, { pageId }) => {
 const STILL = async (swan, { pageId, quality }) => {
   const tab = swan.need(pageId);
   await swan.attach(tab);
-  const picture = await tab.page.screenshot({ type: 'jpeg', quality, scale: 'css', timeout: 8000 });
+  // asked of Chrome itself: Playwright's own way can put back another page size
+  const { data } = await swan.within(tab.cdp.send('Page.captureScreenshot', { format: 'jpeg', quality }), 8000);
   const [width, height] = await swan.evaluate(tab, '() => [innerWidth, innerHeight]', [], 2000);
-  return { data: picture.toString('base64'), at: new Date().toISOString(), width, height };
+  return { data, at: new Date().toISOString(), width, height };
 };
 
 const frameOf = (tabId, { data, width, height, at }) => ({ tabId, jpeg: new Uint8Array(Buffer.from(data, 'base64')), width, height, at });
+/** The page's size for a place of this size: the same shape, wide enough for the Arena's layout, but not so tall that its words get tiny. */
+const LEAST_WIDTH = 1024, MOST_HEIGHT = 1400;
+const fitOf = (width, height) => {
+  const wide = Math.max(width, Math.min(LEAST_WIDTH, MOST_HEIGHT * width / height));
+  return { width: Math.round(wide), height: Math.round(wide * height / width) };
+};
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 class PagePicture {
-  constructor(bridge, onFrame) {
+  /** `isInApp()`: whether the operator is at the app's own window. */
+  constructor(bridge, onFrame, isInApp = () => true) {
     this.bridge = bridge;
+    this.isInApp = isInApp;
     this.onFrame = onFrame;
     this.now = null;   // { tabId, isLive }
   }
@@ -87,7 +105,7 @@ class PagePicture {
     const most = value => Math.max(1, Math.min(MOST_PIXELS, Math.round(value * scale)));
     const { isLive } = await this.bridge.hold.share(async () => {
       await this.bridge.driver.run(END);
-      const started = await this.bridge.driver.run(START, { pageId, width: most(width), height: most(height), quality: QUALITY });
+      const started = await this.bridge.driver.run(START, { pageId, width: most(width), height: most(height), quality: QUALITY, fit: fitOf(width, height) });
       if (!started.isLive || this.now !== mine) await this.bridge.driver.run(END);
       return started;
     });
@@ -101,7 +119,7 @@ class PagePicture {
     for (let failures = 0; this.now === mine && failures < MOST_FAILURES;) {
       try {
         const { pageId } = this.bridge.need(mine.tabId);
-        const frame = await this.bridge.hold.share(() => this.bridge.driver.run(NEXT, { pageId }));
+        const frame = await this.bridge.hold.share(() => this.bridge.driver.run(NEXT, { pageId, isBack: this.isInApp() }));
         failures = 0;
         if (frame && this.now === mine) this.onFrame(frameOf(mine.tabId, frame));
       } catch (error) {
@@ -134,7 +152,7 @@ class PagePicture {
 }
 
 function registerPicture(context, bridge) {
-  const picture = new PagePicture(bridge, frame => context.emit('picture', 'frame', frame));
+  const picture = new PagePicture(bridge, frame => context.emit('picture', 'frame', frame), () => context.window()?.isFocused() === true);
   context.handle('picture', 'start', request => picture.start(request));
   context.handle('picture', 'stop', () => picture.stop());
   context.handle('picture', 'still', request => picture.still(request));
@@ -142,4 +160,4 @@ function registerPicture(context, bridge) {
   context.whenOff(() => { void picture.stop(); });
 }
 
-module.exports = { registerPicture, PagePicture };
+module.exports = { registerPicture, PagePicture, fitOf };

@@ -34,7 +34,7 @@ export function carryOn(tab: ArenaTab, unfinished: Unfinished): Promise<void> { 
 
 async function take(tab: ArenaTab, past: PastInHand, texts: NamedText[], isWhole: boolean): Promise<void> {
   tab.pane.set('write');
-  tab.shared.showsPage.set(true);
+  tab.shared.showPage();
   tab.unfinished.set(null);
   const mine = { past, texts };
   tab.placing = mine;

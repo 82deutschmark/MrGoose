@@ -6,9 +6,10 @@
  *          who wants to hear of attempts and challenges.
  * SRP/DRY check: Pass - ArenaShared.swift and DrawerMemory. Nothing here asks the Arena.
  */
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import type { Challenge, ChallengeSlug, PastAttempt, RawAttempt, RunDetail, SwanArena } from '../contracts';
 import { fromPage } from '../core/attempt-detail';
+import { SWAN_BRIDGE } from '../desk/tokens';
 import { kept } from '../kit/kept';
 
 type AttemptsListener = Parameters<SwanArena['onAttempts']>[0];
@@ -32,7 +33,9 @@ export class KnownChallenge {
 
 @Injectable({ providedIn: 'root' })
 export class ArenaShared {
-  readonly showsPage = signal(true);
+  /** Chrome is on a screen of its own, so its page is not shown in the app too. */
+  readonly isApart = inject(SWAN_BRIDGE, { optional: true })?.twoScreens === true;
+  readonly showsPage = signal(!this.isApart);
   readonly simple = kept('arena.simple', true);
   readonly panelWidth = kept('arena.panelWidth', 340);
   readonly drawerOpen = kept('arena.drawerOpen', false);
@@ -43,6 +46,9 @@ export class ArenaShared {
   private readonly known = new Map<ChallengeSlug, KnownChallenge>();
   private readonly attemptListeners: AttemptsListener[] = [];
   private readonly challengeListeners: ChallengeListener[] = [];
+
+  /** For work on the page that the operator should see. On two screens they see it already. */
+  showPage(): void { if (!this.isApart) this.showsPage.set(true); }
 
   challenge(slug: ChallengeSlug): KnownChallenge {
     const known = this.known.get(slug) ?? new KnownChallenge(slug);

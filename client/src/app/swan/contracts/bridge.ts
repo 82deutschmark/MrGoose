@@ -91,8 +91,8 @@ export interface PageBridge {
   /** `leave` and `unsaved` as in open. */
   reload(pin: TabPin, leave?: boolean): Promise<Answer<PageState>>;
   states(): Promise<Answer<PageState[]>>;
-  /** Brings the real Chrome window forward with this tab in front. */
-  bringForward(request: { tabId: SwanTabId }): Promise<Answer<Done>>;
+  /** Brings the real Chrome window forward with this tab in front. `quiet` only puts the tab in front of its window. */
+  bringForward(request: { tabId: SwanTabId; quiet?: boolean }): Promise<Answer<Done>>;
   /** One helper call. See arena-calls.ts and docs/swan-layout-contracts.md, section 4. `callId` is for onStep and stop. */
   call<Name extends PageCallName>(name: Name, pin: PageCallPin<Name>, input: PageCallInput<Name>, callId?: string): Promise<Answer<PageCallValue<Name>>>;
   /** Stops at the next safe point. The call then answers `cancelled`. What the page has taken by then stays. */
@@ -250,6 +250,8 @@ export interface ClosingBridge {
 }
 
 export interface MrGooseSwanApi {
+  /** Chrome has a screen of its own, so the app does not show the page. Holds until the app is started again. */
+  twoScreens?: boolean;
   layout: LayoutBridge; documents: DocumentsBridge; files: FilesBridge; page: PageBridge;
   picture: PictureBridge; input: InputBridge; send: SendBridge;
   models: ModelsBridge; pictures: PicturesBridge; compare: CompareBridge; closing: ClosingBridge;

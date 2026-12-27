@@ -124,6 +124,8 @@ export interface Glance {
   site: string | null;
   /** null when the page has no Send button. */
   send: SendState | null;
+  /** Finished runs that can go in for judging, and what that costs. null or left out when there are none. */
+  handIn?: { count: number; cost: number | null } | null;
   /** What was said so far in a chat scenario, else "". */
   told: string;
 }

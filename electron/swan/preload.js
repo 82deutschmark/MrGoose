@@ -30,6 +30,8 @@ if (process.argv.includes('--mrgoose-swan')) {
   });
 
   contextBridge.exposeInMainWorld('mrgooseSwan', {
+    // Chrome has a screen of its own, so the page is not shown in the app (electron/swan/two-screens.cjs)
+    twoScreens: process.argv.includes('--mrgoose-two-screens'),
     layout: { get: call('layout:get'), set: call('layout:set') },
     documents: { read: call('documents:read'), write: call('documents:write'), setAside: call('documents:setAside') },
     files: {

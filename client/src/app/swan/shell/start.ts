@@ -12,10 +12,12 @@ import { showStartFailed } from './start-failed';
 
 export async function startSwan(which: 'layout' | 'compare'): Promise<void> {
   if (which === 'layout') {
-    const [{ SwanRoot }, { swanConfig }] = await Promise.all([import('./swan-root.component'), import('./swan.config')]);
-    place('swan-root');
-    try { await bootstrapApplication(SwanRoot, swanConfig); }
-    catch (error) {
+    // a missing or broken file must end at the way back to the standard layout too, not at an empty window
+    try {
+      const [{ SwanRoot }, { swanConfig }] = await Promise.all([import('./swan-root.component'), import('./swan.config')]);
+      place('swan-root');
+      await bootstrapApplication(SwanRoot, swanConfig);
+    } catch (error) {
       console.error(error);
       showStartFailed(window.mrgooseSwan?.layout);
     }

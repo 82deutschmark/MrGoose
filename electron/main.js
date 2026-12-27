@@ -196,6 +196,7 @@ function registerBridge() {
   playwright = new PlaywrightBridge({ cli: app.isPackaged ? playwrightCli.replace('app.asar', 'app.asar.unpacked') : playwrightCli,
     ...(app.isPackaged ? { command: process.execPath } : {}),
     profile: path.join(runtime.data, 'playwright-profile'),
+    tucked: () => new (require('./swan/layout.cjs').LayoutChoice)(swanFolder).isOn,   // that layout shows the Arena page itself
     bound: () => (control ? control.binding() : challengeNow()),   // every Arena read and write is held to this challenge
     // a folder without an Arena link got one from its slug, and the Arena showed that challenge there: keep it
     linkFound: async (challenge, url) => { if (control) await control.data('organizer_run', { tool: 'update_challenge', args: { slug: challenge.slug, arenaUrl: url } }); challenge.arenaUrl = url; applyArenaLink(challenge.slug, url); },

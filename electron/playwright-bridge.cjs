@@ -50,11 +50,12 @@ class PlaywrightBridge {
   /** bound: the challenge folder this call works for ({ slug, name, arenaUrl }) or null; linkFound: saves a link confirmed
    *  for a folder that had none.
    *  @param {{cli:string, profile:string, command?:string, startUrl?:() => (string|null|undefined), bound?:() => (object|null), linkFound?:(challenge:object, url:string) => Promise<void>}} o */
-  constructor({ cli, profile, command = 'node', startUrl, bound = () => null, linkFound = async () => {}, homeUrl = null, uploadRoot = null, extraArgs = [] }) {
+  constructor({ cli, profile, command = 'node', startUrl, bound = () => null, linkFound = async () => {}, homeUrl = null, uploadRoot = null, extraArgs = [], tucked = () => false }) {
     this.cli = cli;
     this.profile = profile;
     this.command = command;
     this.extraArgs = extraArgs;   // tests: e.g. --headless
+    this.tucked = tucked;         // Swan Singer layout: it shows the page inside the app, so Chrome's own window starts off the screen
     this.homeUrl = homeUrl;       // the start page (goose, tiles) shown when no challenge is open, as in the 1.0.5 Arena window
     // Agents never call Playwright directly: agentCall()/agentTools() go through the guard. this.call() is for Mr Goose's own code only.
     this.guard = new LaunchGuard({ call: (name, args) => this.call(name, args), origins: () => [this.startUrl?.()].filter(Boolean), uploadRoot });
@@ -83,13 +84,21 @@ class PlaywrightBridge {
       const initScript = path.join(path.dirname(this.profile), 'mrgoose-launch-guard.js');
       fs.mkdirSync(path.dirname(initScript), { recursive: true });
       fs.writeFileSync(initScript, INIT_SCRIPT);
+      // Off the screen and not minimised: a minimised Chrome draws nothing, and the layout's picture needs its drawing.
+      // raiseWindow() brings it back onto the screen when the operator asks for it.
+      const place = [];
+      if (this.tucked()) {
+        const file = path.join(path.dirname(this.profile), 'mrgoose-browser-tucked.json');
+        fs.writeFileSync(file, JSON.stringify({ browser: { launchOptions: { args: ['--window-position=-20000,-20000', '--window-size=1440,960'] } } }));
+        place.push('--config', file);
+      }
       const proc = spawn(this.command, [this.cli, '--port', '0', '--browser', 'chrome', '--shared-browser-context', '--user-data-dir', this.profile, '--init-script', initScript,
         // Speed: by default the server waits 500 ms after every call and attaches a full snapshot of the page to every
         // answer. Mr Goose makes many small calls per step and reads the page itself, so both are switched down; an agent
         // that wants a snapshot still asks for one (browser_snapshot).
         '--snapshot-mode', 'none', '--timeout-settle', '100',
         '--output-dir', path.join(path.dirname(this.profile), 'playwright-output'),   // snapshots and logs go to Mr Goose's data folder, not the folder the app was started from
-        ...this.extraArgs],
+        ...place, ...this.extraArgs],
         // started with the app's own executable (installed app): it must run as plain Node, not open a second app window
         { env: { ...process.env, ...(this.command === process.execPath && process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       this.proc = proc;
@@ -232,9 +241,12 @@ if (-not $p) {
   $p = $ids | ForEach-Object { Get-Process -Id $_ } | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 }
 if (-not $p) { 'none'; exit }
-Add-Type -Namespace MG -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+Add-Type -Namespace MG -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);'
 $h = $p.MainWindowHandle
 if ([MG.Win]::IsIconic($h)) { [void][MG.Win]::ShowWindowAsync($h, 9) }
+$r = New-Object int[] 4
+# off the screen on purpose (see tucked): back to where it can be seen, at the size it has
+if ([MG.Win]::GetWindowRect($h, $r) -and $r[0] -lt -15000 -and -not [MG.Win]::IsIconic($h)) { [void][MG.Win]::SetWindowPos($h, [IntPtr]::Zero, 60, 40, 0, 0, 5) }
 [void][MG.Win]::SetForegroundWindow($h)
 if ([MG.Win]::GetForegroundWindow() -ne $h) { [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id); Start-Sleep -Milliseconds 150 }
 if ([MG.Win]::GetForegroundWindow() -ne $h) { [void][MG.Win]::ShowWindowAsync($h, 6); Start-Sleep -Milliseconds 120; [void][MG.Win]::ShowWindowAsync($h, 9); Start-Sleep -Milliseconds 150 }

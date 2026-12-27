@@ -534,8 +534,8 @@
   const modelsButton = () => document.querySelector('[data-testid=challengeConfigPanelButton]');
   const modelOptions = () => [...document.querySelectorAll('[role=listbox][aria-label="Available models"] [role=option]')];
   const isOn = (item) => (item.getAttribute('aria-checked') ?? item.getAttribute('aria-selected') ?? String(item.checked === true)) === 'true';
-  /** The Batch switch in the panel of models, by what stands beside it. */
-  const batchSwitch = () => [...document.querySelectorAll('[role=switch]')].find((item) => isSeen(item)
+  /** The Batch switch in the panel of models, by what stands beside it. The real one has no box of its own; what holds it has. */
+  const batchSwitch = () => [...document.querySelectorAll('[role=switch]')].find((item) => [item, item.parentElement, item.labels?.[0]].some((one) => one && isSeen(one))
     && /batch/i.test([item.getAttribute('aria-label'), item.id, item.labels?.[0]?.textContent, document.getElementById(item.getAttribute('aria-labelledby'))?.textContent, item.parentElement.textContent].filter(Boolean).join(' '))) ?? null;
   /** The models in the panel, each with what ticks it. With Batch on they have tick boxes; they may be no menu any more then. */
   const modelRows = () => {
@@ -844,7 +844,7 @@
         return !injections().length && texts.every((box) => !box.disabled && !box.readOnly && box.value.trim() === '');
       };
       for (const end = performance.now() + 15000; performance.now() < end;) {
-        if (await isGone()) return { set: true };
+        if (await isGone()) { isUnclear = false; return { set: true }; }
         await settle();
       }
       pressedAt = performance.now();
@@ -991,6 +991,7 @@
     /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
     async glance() {
       const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
+      if (running) isUnclear = false;
       const now = boxes(), folded = injections().some(isFolded);
       return {
         running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),

@@ -846,14 +846,16 @@
         button.click();
         const sure = () => [...document.querySelectorAll('[role=alertdialog], [role=dialog]')].filter((one) => isSeen(one) && /judg/i.test(one.textContent))
           .flatMap((one) => [...one.querySelectorAll('button')]).find((one) => /^submit\b/i.test(squash(one.textContent)) && !one.disabled);
-        const yes = await until(sure, 4000);
-        if (yes) yes.click();
-        else if (asking()) return end('The page asks something before it takes this. Answer it on the page.');
+        // One chat goes in without a question, and its verdict comes in a window of its own. That stays open for the operator.
+        const verdict = () => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')].some((one) => isSeen(one) && /^see evaluation\b/i.test(squash(one.textContent)));
+        const yes = await until(() => sure() ?? (verdict() || null), 4000);
+        if (yes && yes !== true) yes.click();
         // Taken when the question is gone and the button is too, or counts fewer.
         const isTaken = () => !asking() && (!button.isConnected || button.disabled || !isSeen(button) || handInButton() !== button || handInNow()?.count !== now.count);
-        if (!await until(isTaken, 30000, 100)) return end(`The page did not say that it took ${now.count === 1 ? 'the run' : `the ${now.count} runs`}. Look at Attempts before you submit again.`);
+        if (!await until(() => verdict() || isTaken(), 60000, 100)) return end(asking() ? 'The page asks something before it takes this. Answer it on the page.' : `The page did not say that it took ${now.count === 1 ? 'the run' : `the ${now.count} runs`}. Look at Attempts before you submit again.`);
         count += now.count;
         cost += now.cost ?? 0;
+        if (verdict()) return { count, cost };
         await settle();
       }
       return { count, cost };

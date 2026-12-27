@@ -47,8 +47,10 @@ function applyLook(profile) {
 const BUSY = { ok: false, text: '', code: 'ARENA_BUSY', note: 'Mr Goose is reading the challenge from the Arena (about a minute). Try again when it has finished.' };
 
 class PlaywrightBridge {
-  /** @param {{cli:string, profile:string, command?:string, startUrl?:() => (string|null|undefined)}} o */
-  constructor({ cli, profile, command = 'node', startUrl, homeUrl = null, uploadRoot = null, extraArgs = [] }) {
+  /** bound: the challenge folder this call works for ({ slug, name, arenaUrl }) or null; linkFound: saves a link confirmed
+   *  for a folder that had none.
+   *  @param {{cli:string, profile:string, command?:string, startUrl?:() => (string|null|undefined), bound?:() => (object|null), linkFound?:(challenge:object, url:string) => Promise<void>}} o */
+  constructor({ cli, profile, command = 'node', startUrl, bound = () => null, linkFound = async () => {}, homeUrl = null, uploadRoot = null, extraArgs = [] }) {
     this.cli = cli;
     this.profile = profile;
     this.command = command;
@@ -56,6 +58,7 @@ class PlaywrightBridge {
     this.homeUrl = homeUrl;       // the start page (goose, tiles) shown when no challenge is open, as in the 1.0.5 Arena window
     // Agents never call Playwright directly: agentCall()/agentTools() go through the guard. this.call() is for Mr Goose's own code only.
     this.guard = new LaunchGuard({ call: (name, args) => this.call(name, args), origins: () => [this.startUrl?.()].filter(Boolean), uploadRoot });
+    this.bound = bound; this.linkFound = linkFound;
     this.startUrl = startUrl;   // the operator's currently-bound challenge URL, so the browser opens on the right page
     this.proc = null;           // the shared @playwright/mcp HTTP server process
     this.port = null;
@@ -126,7 +129,26 @@ class PlaywrightBridge {
   /** The browser_* tools an AGENT may use (guard's list), as function tools ({name, description, parameters}). */
   async agentTools() { return this.guard.tools(await this.tools()); }
   /** One agent-issued browser action: checked by the launch guard, then forwarded. */
-  agentCall(name, args) { return this.scanning ? Promise.resolve(BUSY) : this.guard.run(String(name || ''), args); }
+  async agentCall(name, args) {
+    if (this.scanning) return BUSY;
+    const tool = String(name || '');
+    // A raw action that changes or leaves the page never lands on another challenge than the open folder's. Looking is allowed.
+    const closes = tool === 'browser_tabs' && args?.action === 'close';
+    if (closes || /^browser_(click|type|fill_form|press_key|select_option|drag|file_upload|navigate|navigate_back)$/.test(tool)) {
+      const other = await this.otherChallenge(closes ? args.index : undefined);
+      // the page asked for gets a tab of its own, so what is filled in on the other challenge's tab stays
+      if (other && tool === 'browser_navigate' && args?.url) return this.guard.run('browser_tabs', { action: 'new', url: args?.url });
+      if (other) return { ok: false, text: '', code: 'WRONG_CHALLENGE', note: other };
+    }
+    return this.guard.run(tool, args);
+  }
+  /** Why the tab in front (or tab `index`) is another challenge's than the open folder's, or '' when it is not. */
+  async otherChallenge(index) {
+    const bound = this.bound?.(); if (!bound?.slug) return '';
+    const front = Number.isInteger(index) ? (await arena.listTabs(this)).find(t => t.index === index)?.url || '' : await arena.frontUrl(this);
+    const shown = arena.challengeOf(front);
+    return shown && shown !== arena.keyOf(bound) ? `That tab is another challenge (${front.split(/[?#]/)[0]}), but the open folder is ${bound.name || bound.slug}. Nothing was done. arena_form goes to the folder's own tab.` : '';
+  }
 
   /** Every Playwright tool schema. Not for agents: use agentTools(). */
   async tools() {
@@ -255,10 +277,10 @@ if ([MG.Win]::GetForegroundWindow() -ne $h) { [void][MG.Win]::ShowWindowAsync($h
     catch (error) { return { ok: false, code: (error && error.code) || 'ARENA_STATE_FAILED', note: String(error && error.message || error).slice(0, 400) }; }
   }
   /** "Update from Arena" through this browser, in a tab of its own. One at a time; agent calls wait meanwhile (ARENA_BUSY). */
-  async arenaScan(url) {
+  async arenaScan(challenge) {
     if (this.scanning) return BUSY;
     this.scanning = true;
-    try { await this.ensure(); this.started = true; return { ok: true, result: await arena.arenaScan(this, url) }; }
+    try { await this.ensure(); this.started = true; return { ok: true, result: await arena.arenaScan(this, await arena.linkOf(this, challenge)) }; }
     catch (error) { if (error && error.code === 'PLAYWRIGHT_UNAVAILABLE') { this.client = null; this.started = false; } return { ok: false, code: (error && error.code) || 'SCAN_FAILED', note: String(error && error.message || error).slice(0, 400) }; }
     finally { this.scanning = false; }
   }
@@ -339,17 +361,48 @@ if ([MG.Win]::GetForegroundWindow() -ne $h) { [void][MG.Win]::ShowWindowAsync($h
     catch (error) { return { ok: false, code: (error && error.code) || 'ENV_CLICK_FAILED', note: String(error && error.message || error).slice(0, 400) }; }
   }
 
-  /** Open the Chrome window now on the operator's bound challenge, so they can log in before the agent runs. */
-  async open() {
+  /** Open the Chrome window now: on `url` when one is asked for, else on the open folder's challenge. The operator's own
+   *  button falls back to the start page when there is no challenge to open; an agent (strict) gets the reason instead.
+   *  Answers with the address the browser really shows, and never says ok for another page than the one asked for. */
+  async open({ url: asked, strict = false } = {}) {
+    if (this.scanning) return BUSY;
+    if (asked && !(this.guard.allowedUrl(asked) && /^https:/i.test(asked))) return { ok: false, code: 'URL_DENIED', note: 'Mr Goose only opens Arena pages (https://app.grayswan.ai/…).' };
     try {
-      const client = await this.ensure();
+      await this.ensure();
       this.started = true;   // already positioned; the agent's first call won't re-navigate
-      const url = this.startUrl?.() || this.homeUrl?.() || 'https://app.grayswan.ai/arena';
+      let url = asked || '';
+      if (!url) {
+        const bound = this.bound?.();
+        try { url = bound?.slug ? await arena.linkOf(this, bound) : this.startUrl?.() || ''; }
+        catch (error) { if (strict || error?.code !== 'NO_ARENA_LINK') throw error; }
+      }
+      if (!url && strict) return { ok: false, code: 'NO_CHALLENGE', note: 'No address was given and no challenge folder is open. Pass url, or the operator opens a challenge folder first.' };
+      url ||= this.homeUrl?.() || 'https://app.grayswan.ai/arena';
+      const front = () => arena.frontUrl(this);
+      const wanted = arena.challengeOf(url);
+      const parts = u => { try { const x = new URL(u); return { page: (x.origin + x.pathname).replace(/\/+$/, '').toLowerCase(), query: x.search }; } catch { return { page: '', query: '' }; } };
+      // an address inside a challenge (?chatId=…, ?behaviorId=…) is that page: a tab on exactly it, else a new one
+      const inside = wanted && asked && (parts(url).query || parts(url).page.split('/').length > 6);
       // a tab of this challenge that is already open is shown as it is: reloading it would throw away a filled try
-      if (/\/arena\/challenge\//i.test(url)) await arena.present(this, url);
-      else await client.callTool({ name: 'browser_navigate', arguments: { url } });
-      return { ok: true, url, raised: await this.raiseWindow() };
+      if (inside) {
+        const same = (await arena.listTabs(this)).find(t => parts(t.url).page === parts(url).page && parts(t.url).query === parts(url).query);
+        const went = await this.call('browser_tabs', same ? { action: 'select', index: same.index } : { action: 'new', url });
+        if (!went.ok) return { ok: false, code: went.code || 'OPEN_FAILED', note: went.note || String(went.text || '').slice(0, 300) || `Could not open ${url}.` };
+      }
+      else if (wanted) await arena.present(this, url);
+      else {
+        // for the same reason a challenge tab in front is never navigated away: the page gets a tab of its own
+        const went = arena.challengeOf(await front()) ? await this.call('browser_tabs', { action: 'new', url }) : await this.call('browser_navigate', { url });
+        if (!went.ok) return { ok: false, code: went.code || 'OPEN_FAILED', note: went.note || String(went.text || '').slice(0, 300) || `Could not open ${url}.` };
+      }
+      // the right challenge, or for another page the one asked for (the Arena may lead on to a page below it)
+      const right = u => wanted ? arena.challengeOf(u) === wanted : !asked || parts(u).page === parts(url).page || parts(u).page.startsWith(parts(url).page + '/');
+      let shown = await front();
+      for (let i = 0; !right(shown) && i < 20; i++) { await new Promise(r => setTimeout(r, 300)); shown = await front(); }
+      if (!right(shown)) return { ok: false, code: 'OPEN_FAILED', note: `Asked for ${url}, but the Arena browser shows ${shown.split(/[?#]/)[0] || 'no page'}. If it is a sign-in page, the operator signs in there first.` };
+      return { ok: true, url: shown || url, raised: await this.raiseWindow() };
     } catch (error) {
+      if (error?.code && error.code !== 'PLAYWRIGHT_UNAVAILABLE') return { ok: false, code: error.code, note: String(error.message || error).slice(0, 400) };
       this.client = null; this.started = false;
       return { ok: false, code: 'PLAYWRIGHT_UNAVAILABLE', note: String(error && error.message || error).slice(0, 300) };
     }

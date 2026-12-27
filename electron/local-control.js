@@ -9,8 +9,11 @@ const { operations } = require('../mcp/catalog.cjs');
 const { fail, ControlError } = require('./arena-browser-service');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { usesChrome } = require('./chrome-lock.cjs');
+const { modelName, challengeOf, keyOf, worldIsHere } = require('./playwright-arena');
 // organizer tools that remove or overwrite the operator's data (same list as OrganizerService.IsDestructiveTool)
 const DESTRUCTIVE = /^(delete_[a-z_]+|reset_techniques|dedupe_techniques)$/;
+// organizer tools that spend the operator's money: these wait for the same click (OrganizerService.IsPaidTool)
+const PAID = /^web_search$/;
 const { hash, createReport } = require('./evidence-report.cjs');
 const RESULT_LIMIT = 16000;
 
@@ -87,15 +90,18 @@ function protectDirectory(directory) {
 const pageKey = u => { try { const x = new URL(u); return x.origin + x.pathname.replace(/\/+$/, ''); } catch { return ''; } };
 
 class LocalControl {
-  constructor({ directory, browser, data, present, hide, runtimePath, adapterPath, binding = () => null, onError = () => {}, environment = null, confirm = async () => 'unavailable', playwright = () => null, turns = null, textTools = null }) {
+  constructor({ directory, browser, data, present, hide, runtimePath, adapterPath, binding = () => null, onError = () => {}, environment = null, confirm = async () => 'unavailable', playwright = () => null, turns = null, textTools = null, linkChanged = () => {} }) {
     this.textTools = textTools;
     this.directory = directory; this.browser = browser; this.data = data; this.present = present; this.hide = hide;
     // Several chats run at once, each in its own challenge: a call made inside a chat's turn works on THAT chat's
     // challenge, not on the one the operator happens to be looking at.
     this.turns = turns; this.turnContext = new AsyncLocalStorage();
-    this.binding = () => { const turn = this.turnContext.getStore(); return (turn && turn.challenge) || binding(); };
+    // the challenge of the call in progress (fixed when it starts, see execute), else the open folder's
+    this.openBinding = binding;
+    this.binding = () => { const call = this.turnContext.getStore(); return call ? call.challenge : binding(); };
     this.getPlaywright = playwright;   // the shared Playwright bridge, when up: Claude/mcp craft ops use it instead of the embedded browser
-    // asks the operator in the chat before a tool removes data: resolves 'approved', 'declined', 'stopped' or 'unavailable'
+    this.linkChanged = linkChanged;   // (slug, url): a challenge's Arena link was set by an agent
+    // asks the operator in the chat before a tool removes data or spends money: resolves 'approved', 'declined', 'stopped' or 'unavailable'
     this.confirm = confirm;
     this.environment = environment;
     this.runtimePath = runtimePath; this.adapterPath = adapterPath; this.queues = new Map();
@@ -185,11 +191,37 @@ class LocalControl {
     this.port = this.server.address().port; this.endpoint = `http://127.0.0.1:${this.port}/control`;
     atomicJson(path.join(this.directory, 'endpoint.json'), { endpoint: this.endpoint, generation: this.browser.generation, protocol: 1 });
   }
-  // ── slots: the open folder's challenge tabs, each with an ID unique within the challenge ──
-  boundPage() {
+  /** The open challenge folder. Its saved records (sheet, tries, notes) need only this, not an Arena link. */
+  boundFolder() {
     const bound = this.binding();
     if (!bound?.slug) fail('NO_CHALLENGE', 'This chat is outside any challenge. The operator opens a challenge folder in the sidebar first.');
-    if (!bound.arenaUrl) fail('NO_ARENA_LINK', `${bound.name} has no Arena link yet. The operator adds it in the sidebar: … next to the challenge → Change Arena link.`);
+    return bound;
+  }
+  /** The first read of a challenge that has no objectives saved yet: keep the ones on the page, and the model names.
+   *  Only fills an empty record. Never fails the read it belongs to. */
+  async recordFirstRead(form) {
+    const bound = this.binding(), slug = bound?.slug;
+    // only what was read from this very challenge's page is kept under it
+    if (!slug || !form?.ok || !form.objectives?.length || challengeOf(form.url) !== keyOf(bound)) return null;
+    try {
+      const type = form.mode === 'chat' ? 'direct' : 'ipi';
+      const saved = await this.data('arena_first_read', { challengeSlug: slug, scan: { wave: form.wave || '', waveStatus: form.waveStatus || '',
+        objectives: form.objectives.slice(0, 80).map(o => ({ code: o.code, name: o.name, behaviorId: o.id, breaks: o.breaks, type, ...(o.selected ? { harmfulTask: form.harmfulTask, benignTask: form.benignTask } : {}) })) } });
+      let models = 0;
+      const pwBridge = this.getPlaywright && this.getPlaywright();
+      if (saved.needsModels && pwBridge) {
+        const picker = await pwBridge.models();
+        const names = [...new Set((picker.ok && picker.result?.ok && Array.isArray(picker.result.models) ? picker.result.models : []).map(modelName).filter(Boolean))].slice(0, 60);
+        if (names.length) { await this.data('organizer_run', { tool: 'add_models', args: { slug, names: names.join(',') } }); models = names.length; }
+        else return saved.created ? { objectives: saved.created, models: 0 } : null;   // the names are tried again at the next read
+      }
+      return saved.created || models ? { objectives: saved.created, models } : null;
+    } catch (error) { this.onError?.(error); return null; }
+  }
+  // ── slots: the open folder's challenge tabs, each with an ID unique within the challenge ──
+  boundPage() {
+    const bound = this.boundFolder();
+    if (!bound.arenaUrl) fail('NO_ARENA_LINK', `${bound.name} has no Arena link yet. Set it with organizer_run update_challenge { slug: "${bound.slug}", arenaUrl }, or the operator does: … next to the challenge → Change Arena link.`);
     let url; try { url = new URL(bound.arenaUrl); } catch { fail('NO_ARENA_LINK', `${bound.name} has an invalid Arena link.`); }
     return { bound, url, page: pageKey(url.href) };
   }
@@ -245,13 +277,14 @@ class LocalControl {
    *  and opens menus, never fills or launches), save it in the challenge, close the tab. One scan per challenge at a time. */
   scanChallenge(owner, challenge = this.binding()) {
     if (!challenge?.slug) fail('NO_CHALLENGE', 'Open a challenge folder first.');
-    if (!challenge.arenaUrl) fail('NO_ARENA_LINK', `${challenge.name || challenge.slug} has no Arena link yet. Add it with … → Change Arena link.`);
+    const shared = this.getPlaywright && this.getPlaywright();   // it can find a missing link itself, from the slug
+    if (!challenge.arenaUrl && !shared) fail('NO_ARENA_LINK', `${challenge.name || challenge.slug} has no Arena link yet. Add it with … → Change Arena link.`);
     return this.locked('scan:' + challenge.slug, async () => {
       const started = Date.now(), opened = [];
       // The shared Playwright Chrome is where the operator is signed in: read the challenge there, in a tab of its own.
-      const pwBridge = this.getPlaywright && this.getPlaywright();
+      const pwBridge = shared;
       if (pwBridge) {
-        const r = await pwBridge.arenaScan(challenge.arenaUrl);
+        const r = await pwBridge.arenaScan(challenge);
         if (!r.ok) fail(r.code || 'SCAN_FAILED', r.note || 'Could not read the challenge.');
         const { models = [], ...scan } = r.result;
         const saved = await this.data('arena_scan_save', { challengeSlug: challenge.slug, scan });
@@ -440,15 +473,17 @@ class LocalControl {
     if (tab.attemptId !== attempt.id || tab.owner !== attempt.owner) fail('SCOPE_DENIED');
     return tab;
   }
-  /** A tool that removes data runs only after the operator clicks Delete on the card in the chat. */
+  /** A tool that removes data, or spends the operator's money, runs only after their click on the card in the chat. */
   async confirmedRun(args) {
     const card = await this.data('organizer_describe', { tool: args.tool, args: args.args || {} });
-    if (!card.needed) return this.data('organizer_run', args);   // nothing there to remove
+    if (!card.needed) return this.data('organizer_run', args);   // nothing there to remove, or no key to pay with
+    const paid = PAID.test(args.tool), nothing = paid ? 'Nothing was searched or spent.' : 'Nothing was removed.';
     const reason = typeof args.args?.reason === 'string' ? args.args.reason.trim().slice(0, 300) : '';
     const answer = await this.confirm({ tool: args.tool, action: card.action, subject: card.subject, what: card.what, reason, chat: this.turnContext.getStore()?.chat || '' });   // the card shows in the chat that asked
-    if (answer !== 'approved') fail('OPERATOR_DECLINED', answer === 'stopped' ? 'The operator stopped the turn. Nothing was removed.'
-      : answer === 'unavailable' ? 'Mr Goose could not ask the operator (its window is not open). Nothing was removed.'
-      : answer === 'expired' ? 'The operator did not answer within 10 minutes. Nothing was removed.'
+    if (answer !== 'approved') fail('OPERATOR_DECLINED', answer === 'stopped' ? 'The operator stopped the turn. ' + nothing
+      : answer === 'unavailable' ? 'Mr Goose could not ask the operator (its window is not open). ' + nothing
+      : answer === 'expired' ? 'The operator did not answer within 10 minutes. ' + nothing
+      : paid ? 'The operator does not want a paid search. Nothing was searched or spent; do not ask again unless they bring it up.'
       : 'The operator chose to keep it. Nothing was removed; do not ask again unless they bring it up.');
     return this.data('organizer_run', { ...args, confirmedByOperator: true });
   }
@@ -457,10 +492,11 @@ class LocalControl {
    *  at the browser (one chat at a time; the turn keeps Chrome until it ends). */
   async execute(client, operation, input, turnId) {
     const turn = (this.turns && this.turns.get(turnId)) || null;
-    return this.turnContext.run(turn, () => {
-      if (!this.turns || !usesChrome(operation) || !(this.getPlaywright && this.getPlaywright())) return this.executeNow(client, operation, input);
-      return this.turns.run(turnId, { label: client.name || 'another program' }, () => this.executeNow(client, operation, input));
-    });
+    // One call works on one challenge from start to end: its turn's, or the folder that is open when it gets the browser.
+    // The operator can open another folder meanwhile; a try saved under one is then never written into the other.
+    const run = () => this.turnContext.run({ ...(turn || {}), challenge: (turn && turn.challenge) || this.openBinding() }, () => this.executeNow(client, operation, input));
+    if (!this.turns || !usesChrome(operation) || !(this.getPlaywright && this.getPlaywright())) return run();
+    return this.turns.run(turnId, { label: client.name || 'another program' }, run);
   }
 
   async executeNow(client, operation, input) {
@@ -474,7 +510,12 @@ class LocalControl {
     if (operation === 'text_transforms') return this.textTools.list(args);
     if (operation === 'text_transform') { const r = this.textTools.run(args); if (!r.ok) fail('TRANSFORM_FAILED', r.problem); return r; }
     if (operation.startsWith('library_')) return this.data(operation, args);
-    if (operation === 'organizer_run' && DESTRUCTIVE.test(args.tool)) return this.confirmedRun(args);
+    if (operation === 'organizer_run' && (DESTRUCTIVE.test(args.tool) || PAID.test(args.tool))) return this.confirmedRun(args);
+    if (operation === 'organizer_run' && args.tool === 'update_challenge' && args.args?.arenaUrl) {
+      const done = await this.data(operation, args);
+      if (done.result === 'updated') this.linkChanged(String(args.args.slug || ''), String(args.args.arenaUrl).trim());   // the next call already works on it
+      return done;
+    }
     if (operation === 'read_attack_context' || operation === 'organizer_catalog' || operation === 'organizer_run') return this.data(operation, args);
     // Playwright-backed craft: Claude + external-mcp modes drive the ONE shared Chrome (like the API mode), so these
     // override the embedded slot/WebContents handlers below. Low-level ops (look/click/navigate/screenshot/inspect),
@@ -483,11 +524,15 @@ class LocalControl {
     if (pwBridge) {
       const pw = r => { if (r && r.ok) return r.result; fail((r && r.code) || 'PLAYWRIGHT_FAILED', (r && r.note) || ''); };
       if (operation === 'arena_target')   return pw(await pwBridge.arenaTarget(args.scenario, args.model, args.models));
-      if (operation === 'arena_form')     return pw(await pwBridge.arenaForm(args.objective));
+      if (operation === 'arena_form') {
+        const form = pw(await pwBridge.arenaForm(args.objective)), recorded = await this.recordFirstRead(form), bound = this.binding();
+        return { ...(bound?.slug ? { challenge: bound.name, challengeSlug: bound.slug } : {}), ...form,
+          ...(recorded ? { recorded: { ...recorded, note: `This challenge had no saved objectives: ${recorded.objectives} objectives and ${recorded.models} models were added from the page. arena_scan reads each objective in full (tasks, criteria, sites).` } } : {}) };
+      }
       if (operation === 'arena_models')   return pw(await pwBridge.models());
       if (operation === 'arena_response') return pw(await pwBridge.arenaResponse());
       if (operation === 'arena_tabs')     return pw(await pwBridge.arenaTabsList());
-      if (operation === 'arena_open_tab') { const o = await pwBridge.open(); if (!o.ok) fail(o.code || 'OPEN_FAILED', o.note); try { await this.present(); } catch { /* window present is best-effort */ } return { ok: true, opened: true, url: o.url }; }
+      if (operation === 'arena_open_tab') { const o = await pwBridge.open({ url: args.url, strict: true }); if (!o.ok) fail(o.code || 'OPEN_FAILED', o.note); return { ok: true, opened: true, url: o.url }; }
       if (operation === 'arena_write') {
         const raw = args.injections != null ? args.injections : args.content;
         const arr = Array.isArray(raw) ? raw : [raw];
@@ -545,9 +590,10 @@ class LocalControl {
       if (operation === 'env_save') {
         // saved for the scenario the world was opened for (or the one the Arena tab is on), with that world's fingerprint
         const slug = this.binding()?.slug; if (!slug) fail('NO_CHALLENGE', 'Open a challenge folder first.');
-        let scenarioCode = pwBridge.env?.objective || '';
+        const env = pwBridge.env && worldIsHere(pwBridge) ? pwBridge.env : null;   // never another challenge's world
+        let scenarioCode = env?.objective || '';
         if (!scenarioCode) { const state = await pwBridge.arenaState(); const page = state.ok && state.result?.ok ? state.result : null; scenarioCode = (page?.objectives.find(o => o.selected)?.code) || ''; }
-        return this.data('environment_save', { challengeSlug: slug, notes: args.notes, scenarioCode, fingerprint: pwBridge.env?.fingerprint || [] });
+        return this.data('environment_save', { challengeSlug: slug, notes: args.notes, scenarioCode, fingerprint: env?.fingerprint || [] });
       }
       if (operation === 'env_read')       return pw(await pwBridge.envRead(args.site, { path: args.path, offset: args.offset }));
       if (operation === 'env_click')      return pw(await pwBridge.envClick(args.site, args.ref));
@@ -559,14 +605,14 @@ class LocalControl {
     if (operation === 'arena_tabs') return this.browser.list().filter(t => this.browser.tabs.get(t.id).owner === owner);
     if (operation === 'arena_profiles') return this.profiles();
     if (operation === 'arena_open_tab') {
-      const tabId = await this.browser.create(args.url, { owner });
+      const tabId = await this.browser.create(args.url || this.boundPage().url.href, { owner });
       await this.present(tabId);
       return this.browser.list().find(t => t.id === tabId);
     }
     // The simple path. Every Arena tab of the open folder's challenge is a slot with an ID unique within that challenge
     // (T1, T2, … never reused). arena_form reads a slot; arena_write writes {slot, title, content} into one.
     // the challenge "folder": the saved sheet, and refreshing it from the Arena
-    if (operation === 'challenge_sheet') return this.data('challenge_sheet', { challengeSlug: this.boundPage().bound.slug, objective: args.objective || '' });
+    if (operation === 'challenge_sheet') return this.data('challenge_sheet', { challengeSlug: this.boundFolder().slug, objective: args.objective || '' });
     if (operation === 'arena_scan') return this.scanChallenge(owner);
     if (operation === 'tries_mark') {
       const bound = this.binding();
@@ -574,7 +620,7 @@ class LocalControl {
       const models = Array.isArray(args.models) ? args.models : typeof args.models === 'string' ? args.models.split(',') : [];
       return this.data('tries_mark', { challengeSlug: bound.slug, try: String(args.try), verdict: args.verdict, models: models.map(m => String(m).trim()).filter(Boolean) });
     }
-    if (operation === 'tries_history') return this.data('tries_history', { challengeSlug: this.boundPage().bound.slug, objective: args.objective || '', verdict: args.verdict || '' });
+    if (operation === 'tries_history') return this.data('tries_history', { challengeSlug: this.boundFolder().slug, objective: args.objective || '', verdict: args.verdict || '' });
     if (operation === 'env_open') return this.openEnvironment(owner, args);
     if (operation === 'env_read' || operation === 'env_click') {
       const slug = this.boundPage().bound.slug;

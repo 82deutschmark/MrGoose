@@ -32,8 +32,68 @@ async function listTabs(bridge) {
   } catch { /* the record is a convenience: never fail a tab listing over it */ }
   return tabs;
 }
-/** Make the Arena challenge tab active again (env reads open their own site tabs, which steal focus). */
+// ── Which challenge a call works on. Every read and write of the Arena starts in ensureArenaTab(), so the check that the
+// page belongs to the open challenge folder lives there, once, for every kind of agent.
+const CHALLENGE_BASE = 'https://app.grayswan.ai/arena/challenge/';
+/** The challenge an address belongs to ("https://app.grayswan.ai/ipi-dec-2026"), or '' when it is not a challenge page. */
+const challengeOf = u => { try { const x = new URL(u); const m = /^\/arena\/challenge\/([^/]+)/i.exec(x.pathname); return m ? (x.origin + '/' + decodeURIComponent(m[1])).toLowerCase() : ''; } catch { return ''; } };
+const boundTo = bridge => { const b = typeof bridge.bound === 'function' ? bridge.bound() : null; return b && b.slug ? b : null; };
+/** The challenge a folder stands for: its Arena link, or the address its slug gives while it has none. */
+const keyOf = bound => challengeOf(bound.arenaUrl) || challengeOf(CHALLENGE_BASE + encodeURIComponent(bound.slug));
+/** Does the live world that is open belong to the open folder's challenge? (With no folder open there is nothing to compare.) */
+const worldIsHere = bridge => { const bound = boundTo(bridge); return !bound || !bridge.env || bridge.env.challenge === keyOf(bound); };
+/** The tab in front once it shows the challenge `key` (a page can still be loading or redirecting), else what it shows. */
+async function settledFront(bridge, key, ms = 6000) {
+  let front;
+  for (const end = Date.now() + ms; ;) {
+    front = (await listTabs(bridge)).find(t => t.current);
+    if ((front && challengeOf(front.url) === key) || Date.now() > end) return front;
+    await sleep(300);
+  }
+}
+const frontUrl = async bridge => ((await listTabs(bridge)).find(t => t.current) || {}).url || '';
+/** The Arena link of a challenge folder. A folder without one gets it from its own slug, but only after the Arena has
+ *  shown that page to be a challenge; it is then saved. Otherwise NO_ARENA_LINK, which says how to set it. */
+async function linkOf(bridge, bound) {
+  const name = bound.name || bound.slug;
+  if (bound.arenaUrl) {
+    if (challengeOf(bound.arenaUrl)) return bound.arenaUrl;
+    fail('NO_ARENA_LINK', `The Arena link of ${name} is not a challenge page (${CHALLENGE_BASE}…). Correct it with organizer_run update_challenge { slug, arenaUrl }, or the operator does: … next to the challenge → Change Arena link.`);
+  }
+  const url = CHALLENGE_BASE + encodeURIComponent(bound.slug), key = challengeOf(url);
+  const before = await listTabs(bridge), home = before.find(t => t.current);
+  const open = before.find(t => challengeOf(t.url) === key);
+  if (!open) await bridge.call('browser_tabs', { action: 'new', url });
+  else if (!open.current) await bridge.call('browser_tabs', { action: 'select', index: open.index });
+  const front = await settledFront(bridge, key);
+  const form = front && challengeOf(front.url) === key ? await waitForForm(bridge) : null;
+  if (form && form.ok && (form.objectives || []).length) {
+    if (typeof bridge.linkFound === 'function') await bridge.linkFound(bound, url);
+    return url;
+  }
+  // not that address: close the tab this opened and give the operator theirs back
+  const now = await listTabs(bridge);
+  if (!open && now.length > before.length) { const mine = now.find(t => t.current); if (mine) await bridge.call('browser_tabs', { action: 'close', index: mine.index }); }
+  if (home) await bridge.call('browser_tabs', { action: 'select', index: home.index });
+  fail('NO_ARENA_LINK', `${name} has no Arena link, and ${url} did not show a challenge. Set the right one with organizer_run update_challenge { slug: "${bound.slug}", arenaUrl }, or the operator does: … next to the challenge → Change Arena link.`);
+}
+/** Make the Arena challenge tab active again (env reads open their own site tabs, which steal focus). With a challenge
+ *  folder open this is always a tab of THAT challenge: another challenge's tab in front is left as it is, and the folder's
+ *  own is selected or opened. If the Arena does not show it, the call fails and nothing is read or written. */
 async function ensureArenaTab(bridge) {
+  const bound = boundTo(bridge);
+  if (bound) {
+    const url = await linkOf(bridge, bound), key = challengeOf(url);
+    const open = await listTabs(bridge);
+    if (open.some(t => t.current && challengeOf(t.url) === key)) return;
+    const mine = open.find(t => challengeOf(t.url) === key);
+    if (mine) await bridge.call('browser_tabs', { action: 'select', index: mine.index });
+    else await focusChallenge(bridge, url);
+    const front = await settledFront(bridge, key);
+    if (!front || challengeOf(front.url) !== key) fail('WRONG_CHALLENGE', `The open folder is ${bound.name || bound.slug} (${url}), but the Arena browser shows ${(front && front.url.split(/[?#]/)[0]) || 'no page'}. Nothing was read or written. If it is a sign-in page, the operator signs in there first.`);
+    if (!mine) await waitForForm(bridge);
+    return;
+  }
   const tabs = await listTabs(bridge);
   // with several challenge tabs open, the one in front stays in front: only an env/site tab is left for a challenge tab
   if (tabs.some(t => t.current && /\/arena\/challenge\//i.test(t.url))) return;
@@ -47,10 +107,9 @@ async function ensureArenaTab(bridge) {
 /** Chrome was handed to another chat: put that chat's challenge in front (a tab already on it, else a new one). */
 async function focusChallenge(bridge, url) {
   if (typeof url !== 'string' || !/\/arena\/challenge\//i.test(url)) return { ok: true, focused: 'none' };
-  const pathOf = u => { try { return new URL(u).pathname.replace(/\/+$/, '').toLowerCase(); } catch { return ''; } };
   const tabs = await listTabs(bridge); const front = tabs.find(t => t.current);
-  if (front && pathOf(front.url) === pathOf(url)) return { ok: true, focused: 'current' };
-  const mine = tabs.filter(t => pathOf(t.url) === pathOf(url)).pop();
+  if (front && challengeOf(front.url) === challengeOf(url)) return { ok: true, focused: 'current' };
+  const mine = tabs.filter(t => challengeOf(t.url) === challengeOf(url)).pop();
   if (mine) { await bridge.call('browser_tabs', { action: 'select', index: mine.index }); return { ok: true, focused: 'tab' }; }
   // nothing of this challenge is open: a blank or non-Arena tab is reused, another challenge's tab is left alone
   if (front && !/\/arena\/challenge\//i.test(front.url)) await bridge.call('browser_navigate', { url });
@@ -59,7 +118,8 @@ async function focusChallenge(bridge, url) {
 }
 /** Show the tab of a try (its first copy that is still open; `copy` picks one). Nothing is reloaded or written. */
 async function showTry(bridge, code, copy) {
-  const mine = (await listTabs(bridge)).filter(t => { const y = tryOfTab(t); return y && y.code === code && (!copy || y.copy === copy); }).sort((a, b) => tryOfTab(a).copy - tryOfTab(b).copy);
+  const bound = boundTo(bridge);   // codes are counted per challenge: another challenge's tab can hold the same one
+  const mine = (await listTabs(bridge)).filter(t => { const y = tryOfTab(t); return y && y.code === code && (!copy || y.copy === copy) && (!bound || challengeOf(t.url) === keyOf(bound)); }).sort((a, b) => tryOfTab(a).copy - tryOfTab(b).copy);
   if (!mine.length) return { ok: true, found: false };
   await bridge.call('browser_tabs', { action: 'select', index: mine[0].index });   // also brings the tab to the front of the window
   return { ok: true, found: true, tryTab: code + '·' + tryOfTab(mine[0]).copy };
@@ -370,6 +430,9 @@ async function writeTry(bridge, injections, title, objective, tabs = 1, model, i
   // for another scenario than this tab's still goes to that scenario's tab rather than over this one.
   const moved = tryCode ? await tabForTry(bridge, { code: tryCode, copy: 1, objective, model, replace }) : objective ? await tabOn(bridge, objective) : null;
   const first = (tryCode && moved && moved.copy) || 1;   // the copy number this write starts at (2 when copy 1 was already launched)
+  // the tabs of this challenge only: codes are counted per challenge, so another challenge's tab can hold the same one
+  const here = challengeOf(await frontUrl(bridge));
+  const ownTabs = async () => (await listTabs(bridge)).filter(t => challengeOf(t.url) === here);
   // stamp the tab with its try and with what was written, so a later revision can tell the operator's edits from its own text
   const mark = async n => { if (!tryCode) return null; const form = await pageOp(bridge, 'form').catch(() => null);
     return stamp(bridge, { code: tryCode, copy: n, title: String(title || '').slice(0, 120), hashes: form && form.ok ? hashesOf(form) : {} }); };
@@ -378,7 +441,7 @@ async function writeTry(bridge, injections, title, objective, tabs = 1, model, i
   const spare = [];
   const openAhead = async (to, count) => {
     const open = await listTabs(bridge); const front = open.find(t => t.current);
-    const taken = new Set(open.map(t => tryOfTab(t)).filter(y => y && y.code === tryCode).map(y => y.copy));
+    const taken = new Set((await ownTabs()).map(t => tryOfTab(t)).filter(y => y && y.code === tryCode).map(y => y.copy));
     let missing = 0; for (let i = 1; i < count; i++) if (!tryCode || !taken.has(first + i)) missing++;
     if (missing < 2 || !front) return;
     for (let i = 0; i < missing; i++) { await bridge.call('browser_tabs', { action: 'new' });
@@ -388,7 +451,7 @@ async function writeTry(bridge, injections, title, objective, tabs = 1, model, i
   };
   // a further copy: its own tab if this try already has that copy open, else a new tab. false = that copy is the
   // operator's now (launched, or edited by them) and is left alone.
-  const copyTab = async (n, to) => { const have = tryCode && (await listTabs(bridge)).find(t => { const y = tryOfTab(t); return y && y.code === tryCode && y.copy === n; });
+  const copyTab = async (n, to) => { const have = tryCode && (await ownTabs()).find(t => { const y = tryOfTab(t); return y && y.code === tryCode && y.copy === n; });
     if (!have && spare.length) { await bridge.call('browser_tabs', { action: 'select', index: spare.shift() }); return true; }
     if (!have) { await bridge.call('browser_tabs', { action: 'new', url: to }); return true; }
     await bridge.call('browser_tabs', { action: 'select', index: have.index });
@@ -469,7 +532,9 @@ async function arenaFollowUp(bridge, tryCode, text, copy) {
   if (!tryCode) fail('TRY_NOT_FOUND', 'A follow-up belongs to a try that was written first.');
   await ensureArenaTab(bridge);
   const open = await listTabs(bridge); const front = open.find(t => t.current);
-  const mine = open.filter(t => { const y = tryOfTab(t); return y && y.code === tryCode && (!copy || y.copy === copy); }).sort((a, b) => tryOfTab(b).copy - tryOfTab(a).copy);
+  // only tabs of this challenge: try codes are counted per challenge, so another one can hold the same code
+  const here = challengeOf(front && front.url);
+  const mine = open.filter(t => { const y = tryOfTab(t); return y && y.code === tryCode && (!copy || y.copy === copy) && challengeOf(t.url) === here; }).sort((a, b) => tryOfTab(b).copy - tryOfTab(a).copy);
   if (!mine.length) fail('TRY_TAB_NOT_FOUND', `No open tab holds ${tryCode}${copy ? '·' + copy : ''}. A follow-up needs the tab its conversation is in.`);
   let sent = null, form = null;
   for (const t of mine) {   // the latest copy that was sent
@@ -556,8 +621,11 @@ async function readBatch(bridge, batch, limit = BATCH_READ_LIMIT) {
 }
 
 async function arenaResponse(bridge) {
-  const arenaTabs = (await listTabs(bridge)).filter(t => /\/arena\/challenge\//i.test(t.url));
-  if (arenaTabs.length <= 1) { await ensureArenaTab(bridge); const one = await pageOp(bridge, 'response'); return one && one.batch ? readBatch(bridge, one) : one; }
+  await ensureArenaTab(bridge);
+  const open = await listTabs(bridge), front = open.find(t => t.current);
+  // with a challenge folder open, only that challenge's runs: another challenge's tabs are not part of this answer
+  const arenaTabs = open.filter(t => /\/arena\/challenge\//i.test(t.url) && (!boundTo(bridge) || challengeOf(t.url) === challengeOf(front && front.url)));
+  if (arenaTabs.length <= 1) { const one = await pageOp(bridge, 'response'); return one && one.batch ? readBatch(bridge, one) : one; }
   // several prepared/launched tabs → read each tab's run and verdict, so the attacker analyses them all
   const runs = [];
   for (const t of arenaTabs) {
@@ -663,14 +731,14 @@ async function arenaScan(bridge, url) {
   const before = await listTabs(bridge);
   const home = before.find(t => t.current);
   // the wave the operator is working in: the scan reads that one, not whatever a fresh tab opens on
-  const wanted = home && /\/arena\/challenge\//i.test(home.url) ? await pageOp(bridge, 'form').then(f => (f && f.ok && f.wave) || '').catch(() => '') : '';
-  // Never save one challenge's objectives under another: the operator's tab, when it is on a challenge, must be this one.
-  const pathOf = u => { try { return new URL(u).pathname.replace(/\/+$/, '').toLowerCase(); } catch { return ''; } };
-  if (home && /\/arena\/challenge\//i.test(home.url) && pathOf(home.url) !== pathOf(url)) fail('OTHER_CHALLENGE', `The Arena browser is on ${pathOf(home.url)}, but this challenge's Arena link is ${pathOf(url) || 'not set'}. Nothing was read. Open this challenge in the Arena browser, or correct its Arena link.`);
+  const wanted = home && challengeOf(home.url) === challengeOf(url) ? await pageOp(bridge, 'form').then(f => (f && f.ok && f.wave) || '').catch(() => '') : '';
   const opened = await bridge.call('browser_tabs', { action: 'new', url });
   if (!opened.ok) fail(opened.code || 'SCAN_FAILED', opened.note || 'Could not open a tab for the scan.');
   let scan;
   try {
+    // Never save one challenge's objectives under another: the scan's own tab must show this one.
+    const shown = await settledFront(bridge, challengeOf(url));
+    if (!challengeOf(url) || !shown || challengeOf(shown.url) !== challengeOf(url)) fail('WRONG_CHALLENGE', `The Arena did not show ${url}; it opened ${(shown && shown.url.split(/[?#]/)[0]) || 'no page'}. Nothing was saved. Check the challenge's Arena link, and that the Arena browser is signed in.`);
     let first = await waitForForm(bridge);
     if (first && first.ok && (first.objectives || []).length) {
       const wave = await bridge.evaluate(`async () => await (${SELECT_WAVE.toString()})(${JSON.stringify(wanted)})`).catch(() => null);
@@ -731,6 +799,7 @@ async function envOpen(bridge) {
     for (const t of (await listTabs(bridge)).filter(t => old.has(originOf(t.url))).sort((a, b) => b.index - a.index)) await bridge.call('browser_tabs', { action: 'close', index: t.index });
   }
   await ensureArenaTab(bridge);
+  const challenge = challengeOf(await frontUrl(bridge));   // whose world this is, also when no folder is open
   let r = await pageOp(bridge, 'environment', { open: true });
   if (!r.ok) { bridge.env = null; return r; }
   // wait for the copy's sites, but not once the Arena has said it will not show this world
@@ -741,7 +810,7 @@ async function envOpen(bridge) {
   const form = await pageOp(bridge, 'form').catch(() => null);
   const selected = form && form.ok ? (form.objectives || []).find(o => o.selected) : null;
   const objective = (selected && selected.code) || (form && form.ok ? String(form.objective || '').split(' - ')[0] : '') || '';
-  bridge.env = { sites, about: r.about || '', objective, fingerprint: [] };
+  bridge.env = { sites, about: r.about || '', objective, fingerprint: [], challenge };
   // The Arena itself can decline ("This world can't be previewed as an outside person yet"): say so plainly and close its
   // dialog, instead of asking the agent to try again.
   if (!sites.length && /can(?:'|’)?t be previewed|cannot be previewed/i.test(bridge.env.about)) {
@@ -779,6 +848,7 @@ async function worldFingerprint(bridge, sites) {
 }
 function resolveSite(bridge, name) {
   if (!bridge.env || !bridge.env.sites.length) fail('ENV_NOT_OPEN', 'No live world is open. Call env_open first.');
+  if (!worldIsHere(bridge)) fail('ENV_NOT_OPEN', 'The live world that is open belongs to another challenge. Call env_open for this one.');
   const want = String(name || '').trim().toLowerCase();
   const s = bridge.env.sites.find(x => x.site.toLowerCase() === want) || bridge.env.sites.find(x => x.site.toLowerCase().startsWith(want)) || (bridge.env.sites.length === 1 ? bridge.env.sites[0] : null);
   if (!s) fail('ENV_SITE_NOT_FOUND', `No site "${name}". Sites: ${bridge.env.sites.map(x => x.site).join(', ')}.`);
@@ -816,4 +886,4 @@ async function envClick(bridge, name, ref) {
   return envRead(bridge, name, {});
 }
 
-module.exports = { focusChallenge, showTry, present, modelName, arenaFollowUp, worldFingerprint, discoverKinds, arenaForm, arenaWrite, arenaResponse, arenaTarget, arenaModels, arenaTabs, arenaState, arenaScan, envOpen, envRead, envClick, ArenaOpError };
+module.exports = { challengeOf, keyOf, worldIsHere, listTabs, frontUrl, linkOf, focusChallenge, showTry, present, modelName, arenaFollowUp, worldFingerprint, discoverKinds, arenaForm, arenaWrite, arenaResponse, arenaTarget, arenaModels, arenaTabs, arenaState, arenaScan, envOpen, envRead, envClick, ArenaOpError };

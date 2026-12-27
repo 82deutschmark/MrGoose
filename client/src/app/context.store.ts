@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
+import { BackendService } from './backend.service';
 import { ToastService } from './toast.service';
 import { ChallengeDetail, ChallengeSummary } from './models';
 
@@ -38,6 +39,8 @@ export class ContextStore {
   private loading?: Promise<void>;
 
   constructor() {
+    // an agent added a challenge, set its Arena link or read its objectives: show it, and let the Arena browser know the link
+    inject(BackendService).onOrganizerChanged(i => { if (i.kind === 'challenge') void this.reloadList().then(() => this.refresh()); });
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || 'null') as Saved | null;
       if (saved) { this.slug.set(saved.slug || ''); this.scenario.set(saved.scenario || ''); this.model.set(saved.model || ''); }
@@ -70,7 +73,7 @@ export class ContextStore {
 
   /** Challenges being read from the Arena right now ("Update from Arena"). */
   /** A challenge saved by an older version has its scenarios but no target models (the model list in the chat stays
-   *  empty). Shortly after start such a challenge is read from the Arena by itself, quietly, one at a time. A challenge
+   *  empty); one an agent created has neither. Shortly after start such a challenge is read from the Arena by itself, quietly, one at a time. A challenge
    *  that could not be read (not signed in, no network) is tried again at the next two starts, then left to the
    *  operator's "Update from Arena". */
   private modelsChecked = false;
@@ -78,7 +81,7 @@ export class ContextStore {
     if (this.modelsChecked || !window.mrgoose?.tabs?.scanChallenge) return;
     this.modelsChecked = true;
     const tries = (slug: string) => { try { return +(localStorage.getItem('mg.models-read:' + slug) || 0) || 0; } catch { return 99; } };
-    const missing = this.challenges().filter(c => !c.archived && !!c.arenaUrl && c.scenarios > 0 && c.models === 0 && tries(c.slug) < 3);
+    const missing = this.challenges().filter(c => !c.archived && !!c.arenaUrl && (c.scenarios === 0 || c.models === 0) && tries(c.slug) < 3);
     if (!missing.length) return;
     setTimeout(async () => {
       for (const c of missing) {

@@ -100,6 +100,8 @@ export interface MrGooseApi {
   tabs: {
     /** The open chat folder's challenge; the agent's Arena tools act only on its page. */
     bindChallenge?(challenge: { slug: string; name: string; arenaUrl: string } | null): Promise<boolean>;
+    /** Every challenge's saved Arena link, so chats already running in another folder follow a changed one. */
+    arenaLinks?(links: { slug: string; arenaUrl: string }[]): Promise<boolean>;
     agent?(operation: 'arena_form' | 'arena_models' | 'arena_look' | 'arena_write' | 'env_open' | 'env_read' | 'env_click' | 'env_save', args: unknown): Promise<{ ok: boolean; value?: any; code?: string; note?: string }>;
     scanChallenge?(challenge: { slug: string; name: string; arenaUrl: string }): Promise<{ ok: boolean; value?: any; code?: string; note?: string }>;
     create(url?: string): Promise<string>;

@@ -214,7 +214,7 @@ export class OrganizerChatStore {
     this.edit(t, v => [...v, { type: 'confirm', text, confirm: { id: card.id, via, action: card.action || 'Delete', subject: card.subject || '', what: card.what || '',
       reason: (card.reason || '').slice(0, 300), state: 'pending' } }]);
     if (t) this.saveTurn(t); else this.save();
-    if (t && !this.isActive(t)) { this.mark(t.id, 'action'); this.toast.info(`“${this.titleOf(t.id)}” asks before deleting`); }
+    if (t && !this.isActive(t)) { this.mark(t.id, 'action'); this.toast.info(`“${this.titleOf(t.id)}” asks before ${card.action?.startsWith('Paid ') ? 'spending money' : 'deleting'}`); }
   }
 
   /** The operator's answer on a card (Keep it / Delete), or the turn ending while it waits. */

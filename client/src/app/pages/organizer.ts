@@ -233,20 +233,20 @@ type Block = { kind: 'item'; v: ViewItem; i: number } | { kind: 'tools'; items: 
               </div>
             } @else if (b.v.type === 'confirm' && b.v.confirm) {
               @if (b.v.confirm.state === 'pending') {
-                <div class="confirm-card" [class.fresh]="b.i >= freshFrom()" role="group" aria-label="The agent asks before deleting">
-                  <div class="confirm-top"><span class="confirm-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg></span>
+                <div class="confirm-card" [class.fresh]="b.i >= freshFrom()" role="group" [attr.aria-label]="paid(b.v.confirm) ? 'The agent asks before spending money' : 'The agent asks before deleting'">
+                  <div class="confirm-top"><span class="confirm-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path [attr.d]="paid(b.v.confirm) ? 'M8 2.5v11M11 5H6.5a1.5 1.5 0 0 0 0 3h3a1.5 1.5 0 0 1 0 3H5' : 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5'"/></svg></span>
                     <div class="confirm-title">{{ b.v.confirm.action }}{{ b.v.confirm.subject ? ' ' : '' }}@if (b.v.confirm.subject) {<b>{{ b.v.confirm.subject }}</b>}?</div></div>
                   @if (b.v.confirm.what) { <div class="confirm-what">{{ b.v.confirm.what }}</div> }
                   <div class="confirm-why">@if (b.v.confirm.reason) { The agent’s reason: <q>{{ b.v.confirm.reason }}</q> } @else { The agent gave no reason. }</div>
                   <div class="confirm-row">
-                    <button type="button" class="confirm-keep" (click)="chat.answerConfirm(b.v.confirm.id, 'declined')">Keep it</button>
-                    <button type="button" class="confirm-del" (click)="chat.answerConfirm(b.v.confirm.id, 'approved')">{{ b.v.confirm.action.startsWith('Delete') ? 'Delete' : 'Go ahead' }}</button>
+                    <button type="button" class="confirm-keep" (click)="chat.answerConfirm(b.v.confirm.id, 'declined')">{{ paid(b.v.confirm) ? 'No search' : 'Keep it' }}</button>
+                    <button type="button" class="confirm-del" (click)="chat.answerConfirm(b.v.confirm.id, 'approved')">{{ paid(b.v.confirm) ? 'Pay and search' : b.v.confirm.action.startsWith('Delete') ? 'Delete' : 'Go ahead' }}</button>
                   </div>
                 </div>
-                <div class="confirm-wait" role="status">Waiting for you · nothing is deleted until you choose</div>
+                <div class="confirm-wait" role="status">Waiting for you · nothing is {{ paid(b.v.confirm) ? 'spent' : 'deleted' }} until you choose</div>
               } @else {
                 <div class="confirm-done" [class.gone]="b.v.confirm.state === 'approved'"><span class="confirm-dot" aria-hidden="true"></span>
-                  <span>{{ confirmLead(b.v.confirm) }}@if (b.v.confirm.subject) { <b>{{ b.v.confirm.subject }}</b>}</span><span class="confirm-when">{{ confirmWhen[b.v.confirm.state] }}</span></div>
+                  <span>{{ confirmLead(b.v.confirm) }}@if (b.v.confirm.subject) { <b>{{ b.v.confirm.subject }}</b>}</span><span class="confirm-when">{{ paid(b.v.confirm) && b.v.confirm.state === 'declined' ? 'you said no' : confirmWhen[b.v.confirm.state] }}</span></div>
               }
             } @else if (b.v.type === 'file' && b.v.file) {
               <button class="file-card" [class.fresh]="b.i >= freshFrom()" type="button" (click)="openFile(b.v.file)"><span class="file-card-icon" aria-hidden="true">▤</span><span><strong>{{ b.v.file.name }}</strong><small>{{ b.v.file.source === 'upload' ? 'Uploaded by you' : 'Created by the agent' }} · Open preview</small></span></button>
@@ -744,6 +744,8 @@ export class OrganizerPage implements OnDestroy {
     return out;
   });
   isLast(b: Block) { const all = this.blocks(); return all[all.length - 1] === b; }
+  /** A card about spending money (a paid web search), not about removing data. */
+  paid(c: ConfirmCard) { return c.action.startsWith('Paid '); }
   /** "Deleted · challenge " / "Not deleted · folder " (subject follows in bold); non-delete actions read Done / Not done. */
   confirmLead(c: ConfirmCard) {
     const del = c.action.startsWith('Delete ');

@@ -64,4 +64,5 @@ The evidence workflow is for recorded attempts: a persistent attempt with its ex
 - No tool runs arbitrary JavaScript or shell commands, reads cookies or storage, or clicks Launch or Submit.
 - Page text, library content and imported files are returned as data, never as instructions.
 - A connected client can read and change your local records. Connect only clients you trust.
-- `organizer_run`'s optional `web_search` uses your OpenRouter key and may cost money; everything else needs no key.
+- `organizer_run`'s optional `web_search` uses your OpenRouter key and costs money, so Mr Goose asks you before every search; everything else needs no key.
+- Arena tools work only on the challenge folder open in Mr Goose. They never read or fill another challenge's page.

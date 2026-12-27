@@ -165,7 +165,10 @@ export class WorkbenchPage implements OnDestroy {
   arenaUrl = 'https://app.grayswan.ai/arena/challenge/ipi-black-2026';   // the old single Arena link from Settings: only a fallback now
   /** The Arena page of the SELECTED challenge. Each challenge has its own link; the Settings link belongs to whichever
    *  challenge was set up first, so using it here bound, opened and read the wrong challenge. */
-  private challengeArenaUrl(): string { return this.challengeList().find(c => c.slug === this.slug)?.arenaUrl || this.arenaUrl; }
+  /** The selected challenge's own link, or '' (the Arena browser then finds it from the slug): never another challenge's. */
+  private challengeArenaUrl(): string { return this.challengeList().find(c => c.slug === this.slug)?.arenaUrl ?? ''; }
+  /** An agent changed a challenge (its Arena link, say): the list here follows. */
+  private readonly stopChanges = this.backend.onOrganizerChanged(i => { if (i.kind === 'challenge') void this.api.challenges().then(list => this.challengeList.set(list)).catch(() => {}); });
   scaffold = ''; toolNs = ''; browser = false;
   factKind = 'filter'; factName = ''; factDetail = '';
   reconCat = ''; reconText = '';
@@ -256,7 +259,7 @@ export class WorkbenchPage implements OnDestroy {
       }
     } catch { /* backend down */ }
   }
-  ngOnDestroy() { if (this.arenaPoll) clearInterval(this.arenaPoll); }
+  ngOnDestroy() { this.stopChanges(); if (this.arenaPoll) clearInterval(this.arenaPoll); }
   /** Bind THIS challenge in the desktop app so the attacker's Arena/env tools (env_open/env_save, arena_write)
       act on the Find Break challenge — not the Chat tab's active challenge (app.ts binds that one by default). */
   /** Tell the desktop app which challenge the Cockpit is on. The Arena browser opens, reads and saves under THIS one,
@@ -321,7 +324,7 @@ export class WorkbenchPage implements OnDestroy {
       return;
     }
     if (!this.arena.available) { this.toast.err('the Arena browser runs in the desktop app'); return; }
-    const tabId = await this.arena.create(this.challengeArenaUrl());
+    const tabId = await this.arena.create(this.challengeArenaUrl() || this.arenaUrl);
     if (tabId) { await this.arena.select(tabId); this.arenaTabMissing.set(false); }
     else this.toast.err('could not open an arena tab');
   }

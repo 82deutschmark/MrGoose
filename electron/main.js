@@ -53,6 +53,12 @@ let chromeTurnsMade = null;
 const chromeTurnsNow = () => chromeTurnsMade || (chromeTurnsMade = new (require('./chrome-lock.cjs').ChromeTurns)({
   onChange: state => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mrgoose:chrome:state', state); },
   focus: async challenge => { if (challenge && challenge.arenaUrl && playwright) await playwright.focusChallenge(challenge.arenaUrl); } }));
+/** The challenge the call in progress works for: its own turn's, or the open folder's when it belongs to no turn. */
+const challengeNow = () => chromeTurnsNow().context.getStore()?.challenge || arenaBinding;
+/** A challenge's Arena link was set or found: the open folder and the turns already running on it use it from here on. */
+function applyArenaLink(slug, url) {
+  for (const challenge of [arenaBinding, ...[...chromeTurnsNow().turns.values()].map(turn => turn.challenge)]) if (challenge && challenge.slug === slug && url) challenge.arenaUrl = url;
+}
 // a call made for a running turn waits for Chrome with it; the operator's own clicks in the app never wait
 const inTurn = (turn, run) => (typeof turn === 'string' && chromeTurnsNow().get(turn) ? chromeTurnsNow().run(turn, null, run) : run());
 let tray = null;
@@ -112,6 +118,8 @@ function registerBridge() {
   // While a chat is working in the browser, tabs are not switched under it: the window only comes forward.
   const chromeBusy = () => !!chromeTurnsNow().describe().holder;
   handle('mrgoose:tabs:show', async () => { if (playwright) { const r = chromeBusy() ? await playwright.raise() : await playwright.open(); if (r.ok) return; } return presentArena(); });
+  // the challenges' saved Arena links, after an agent changed one: chats already running on them use the new link
+  handle('mrgoose:arena:links', links => { for (const c of Array.isArray(links) ? links.slice(0, 500) : []) if (typeof c?.slug === 'string' && typeof c.arenaUrl === 'string' && c.arenaUrl) applyArenaLink(c.slug, c.arenaUrl.slice(0, 2048)); return true; });
   handle('mrgoose:tabs:close', ({ tabId }) => arena.close(tabId));
   handle('mrgoose:tabs:list', () => arena.list());
   handle('mrgoose:tabs:loadUrl', ({ tabId, url }) => arena.loadUrl(tabId, url));
@@ -126,6 +134,7 @@ function registerBridge() {
   handle('mrgoose:arena:bind', challenge => {
     const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
     arenaBinding = challenge && text(challenge.slug, 120) ? { slug: text(challenge.slug, 120), name: text(challenge.name, 120) || text(challenge.slug, 120), arenaUrl: text(challenge.arenaUrl, 2048) } : null;
+    if (arenaBinding) applyArenaLink(arenaBinding.slug, arenaBinding.arenaUrl);
     return true;
   });
   // Source-library links open in their OWN standalone browser window, never embedded and never the arena.
@@ -177,17 +186,22 @@ function registerBridge() {
   playwright = new PlaywrightBridge({ cli: app.isPackaged ? playwrightCli.replace('app.asar', 'app.asar.unpacked') : playwrightCli,
     ...(app.isPackaged ? { command: process.execPath } : {}),
     profile: path.join(runtime.data, 'playwright-profile'),
-    startUrl: () => arenaBinding?.arenaUrl,   // open the browser on the operator's current challenge
+    bound: () => (control ? control.binding() : challengeNow()),   // every Arena read and write is held to this challenge
+    // a folder without an Arena link got one from its slug, and the Arena showed that challenge there: keep it
+    linkFound: async (challenge, url) => { if (control) await control.data('organizer_run', { tool: 'update_challenge', args: { slug: challenge.slug, arenaUrl: url } }); challenge.arenaUrl = url; applyArenaLink(challenge.slug, url); },
+    startUrl: () => challengeNow()?.arenaUrl,   // open the browser on the operator's current challenge
     homeUrl: () => new URL('/arena-home.html', RENDERER_URL).href });
   playwright.shouldAbort = () => chromeTurnsNow().stopped();   // Stop cancels the browser work of that turn at its next step   // with no challenge open: the goose start page, as in 1.0.5
   handle('mrgoose:playwright:tools', async () => { try { return { ok: true, tools: await playwright.agentTools() }; } catch (error) { return { ok: false, code: 'PLAYWRIGHT_UNAVAILABLE', note: String(error && error.message || error).slice(0, 300) }; } });
   // the renderer relays the API-mode agent's calls here: always through the launch guard, never the raw server
   handle('mrgoose:playwright:call', ({ name, args, turn }) => inTurn(turn, () => playwright.agentCall(name, args)));
-  handle('mrgoose:playwright:open', () => playwright.open());
+  handle('mrgoose:playwright:open', () => chromeBusy() ? playwright.raise() : playwright.open());
   handle('mrgoose:playwright:show-try', ({ code, copy } = {}) => (typeof code !== 'string' || !/^[A-Z]{2}-\d{2,3}$/.test(code) ? { ok: false, code: 'INVALID_ARGUMENT' }
     : chromeBusy() ? { ok: false, code: 'CHROME_BUSY', note: 'A chat is working in the browser right now.' } : playwright.showTry(code, Number.isInteger(copy) ? copy : undefined)));
-  handle('mrgoose:playwright:arena-state', () => playwright.arenaState());
-  handle('mrgoose:playwright:arena-form', ({ objective, turn }) => inTurn(turn, () => playwright.arenaForm(objective)));
+  // this goes to the open folder's own tab, so it never runs under a chat that is working in the browser
+  handle('mrgoose:playwright:arena-state', () => chromeBusy() ? { ok: false, code: 'CHROME_BUSY', note: 'A chat is working in the browser right now.' }
+    : chromeTurnsNow().run(null, { label: 'Cockpit' }, () => playwright.arenaState()));
+  handle('mrgoose:playwright:arena-form', ({ objective, turn }) => inTurn(turn, async () => { const form = await playwright.arenaForm(objective); if (form.ok) await control?.recordFirstRead(form.result); return form; }));
   // API-mode writes take the same road as Claude's (local control): the try is saved, gets its code and its own tab
   handle('mrgoose:playwright:arena-write', async ({ injections, title, objective, tabs, model, identity, more }) => {
     if (!control) return playwright.arenaWrite(injections, title, objective, tabs, model, identity);
@@ -296,10 +310,12 @@ async function startControl() {
     confirm: askOperator,
     turns: chromeTurnsNow(),
     textTools: createTextTools(runtime.client),
-    binding: () => arenaBinding,
+    binding: challengeNow, linkChanged: applyArenaLink,
     data: async (operation, args) => {
       const response = await fetch(BACKEND_URL + '/api/control/' + operation, { method: 'POST',
-        headers: { Authorization: 'Bearer ' + backendToken, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(10000) });
+        headers: { Authorization: 'Bearer ' + backendToken, 'Content-Type': 'application/json' }, body: JSON.stringify(args), 
+        // a paid search the operator agreed to may take minutes: giving up early would lose an answer they paid for
+        signal: AbortSignal.timeout(operation === 'organizer_run' && args?.tool === 'web_search' ? 330000 : 10000) });
       const value = await response.json();
       if (!response.ok) throw Object.assign(new Error(value.message || value.code || 'BACKEND_ERROR'), { code: value.code || 'BACKEND_ERROR' });
       return value;

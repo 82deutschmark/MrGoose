@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('mrgoose', {
     onDocked: (callback) => { const listener = (_event, s) => callback(s); ipcRenderer.on('mrgoose:arena:docked', listener); return () => ipcRenderer.removeListener('mrgoose:arena:docked', listener); },
     // The challenge of the chat folder the operator has open: the agent reads and writes only that challenge's page.
     bindChallenge: (challenge) => ipcRenderer.invoke('mrgoose:arena:bind', challenge),
+    arenaLinks: (links) => ipcRenderer.invoke('mrgoose:arena:links', links),
     // in-app agent: read / write the open folder's challenge slots (never launches)
     agent: (operation, args) => ipcRenderer.invoke('mrgoose:arena:agent', { operation, args }),
     scanChallenge: (challenge) => ipcRenderer.invoke('mrgoose:arena:scan', challenge),

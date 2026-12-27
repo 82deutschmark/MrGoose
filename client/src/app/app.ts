@@ -85,6 +85,7 @@ export class App implements AfterViewInit {
       const slug = this.chat.activeSlug(), c = this.ctx.challenges().find(x => x.slug === slug);
       void window.mrgoose?.tabs?.bindChallenge?.(slug ? { slug, name: c?.name ?? slug, arenaUrl: c?.arenaUrl ?? '' } : null);
     });
+    effect(() => { void window.mrgoose?.tabs?.arenaLinks?.(this.ctx.challenges().filter(c => c.arenaUrl).map(c => ({ slug: c.slug, arenaUrl: c.arenaUrl ?? '' }))); });
     this.onboarding.init(this.chat.sessions().length > 0);
     const app = window.mrgoose?.app;
     if (app) {

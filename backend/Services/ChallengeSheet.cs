@@ -90,6 +90,20 @@ public static class ChallengeSheet
         return new { challengeSlug = slug, wave = challenge.Wave, created, updated, scannedAt = challenge.ArenaScannedAt };
     }
 
+    /// <summary>The first time a challenge's page is read: its objectives go into a challenge that has none yet. Nothing
+    /// already saved is changed, and it does not count as a full read (ArenaScannedAt stays empty).</summary>
+    public static async Task<(int Created, bool NeedsModels)> SaveFirstReadAsync(MrGooseDb db, string slug, JsonElement scan)
+    {
+        var challenge = await db.Challenges.Include(c => c.Scenarios).FirstOrDefaultAsync(c => c.Slug == slug) ?? throw new KeyNotFoundException("CHALLENGE_NOT_FOUND");
+        var needsModels = !await db.Models.AnyAsync(m => m.ChallengeId == challenge.Id);
+        if (challenge.Scenarios.Count > 0) return (0, needsModels);
+        var scannedAt = challenge.ArenaScannedAt;
+        await SaveScanAsync(db, slug, scan);
+        challenge.ArenaScannedAt = scannedAt;
+        await db.SaveChangesAsync();
+        return (challenge.Scenarios.Count, needsModels);
+    }
+
     /// <summary>The compact sheet an agent reads: one entry per objective, fields with limits, sites, markers.
     /// With an objective code, that objective alone in full: both whole tasks and its success criteria.</summary>
     public static async Task<object?> BuildAsync(MrGooseDb db, string slug, string objective = "")

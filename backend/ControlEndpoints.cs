@@ -82,6 +82,17 @@ public static class ControlEndpoints
                     try { return Results.Ok(await ChallengeSheet.SaveScanAsync(db, S("challengeSlug"), args.TryGetProperty("scan", out var scan) ? scan : default)); }
                     catch (KeyNotFoundException) { return Results.NotFound(new { code = "CHALLENGE_NOT_FOUND" }); }
                 }
+                // the first read of a challenge without objectives: keep the ones on the page (an existing record is left alone)
+                if (operation == "arena_first_read")
+                {
+                    try
+                    {
+                        var (created, needsModels) = await ChallengeSheet.SaveFirstReadAsync(db, S("challengeSlug"), args.TryGetProperty("scan", out var scan) ? scan : default);
+                        if (created > 0) await hub.Clients.All.SendAsync("organizerChanged", new { kind = "challenge", id = S("challengeSlug") });
+                        return Results.Ok(new { created, needsModels });
+                    }
+                    catch (KeyNotFoundException) { return Results.NotFound(new { code = "CHALLENGE_NOT_FOUND" }); }
+                }
                 // a scenario's live copy was opened: is that world already explored (same fingerprint)? then it joins it
                 if (operation == "environment_match")
                 {
@@ -233,12 +244,12 @@ public static class ControlEndpoints
                         if (McpOrganizerTool(t?["function"]?["name"]?.GetValue<string>() ?? "")) cat.Add(t!.DeepClone());
                     return Results.Ok(new { tools = cat, note = "Run one with organizer_run { tool, args }. Writes modify the operator's local library/dossier data." });
                 }
-                // what the confirmation card says before a tool removes data (null: nothing there to remove)
+                // what the confirmation card says before a tool removes data or spends money (null: nothing to ask about)
                 if (operation == "organizer_describe")
                 {
                     var tool = S("tool");
                     var toolArgs = args.TryGetProperty("args", out var a) ? a.GetRawText() : "{}";
-                    var card = OrganizerService.IsDestructiveTool(tool) && McpOrganizerTool(tool) ? await organizer.DescribeDestructiveAsync(tool, toolArgs) : null;
+                    var card = OrganizerService.NeedsOperator(tool) && McpOrganizerTool(tool) ? await organizer.DescribeForOperatorAsync(tool, toolArgs) : null;
                     return Results.Ok(card is null ? new { needed = false, action = "", subject = "", what = "" } : new { needed = true, action = card.Action, subject = card.Subject, what = card.What });
                 }
                 if (operation == "organizer_run")
@@ -246,10 +257,10 @@ public static class ControlEndpoints
                     var tool = S("tool");
                     if (!McpOrganizerTool(tool)) return Results.BadRequest(new { code = "UNKNOWN_OR_DENIED_TOOL", message = "Not an MCP-exposed organizer tool. Call organizer_catalog." });
                     var toolArgs = args.TryGetProperty("args", out var a) ? a.GetRawText() : "{}";
-                    // removing data needs the operator's click on the card (local control asks, then marks the call)
-                    if (OrganizerService.IsDestructiveTool(tool) && !(args.TryGetProperty("confirmedByOperator", out var ok) && ok.ValueKind == JsonValueKind.True)
-                        && await organizer.DescribeDestructiveAsync(tool, toolArgs) is not null)
-                        return Results.Json(new { code = "NEEDS_OPERATOR", message = "Removing data needs the operator's approval in Mr Goose." }, statusCode: 403);
+                    // removing data and paid tools need the operator's click on the card (local control asks, then marks the call)
+                    if (OrganizerService.NeedsOperator(tool) && !(args.TryGetProperty("confirmedByOperator", out var ok) && ok.ValueKind == JsonValueKind.True)
+                        && await organizer.DescribeForOperatorAsync(tool, toolArgs) is not null)
+                        return Results.Json(new { code = "NEEDS_OPERATOR", message = (OrganizerService.IsPaidTool(tool) ? "A paid search" : "Removing data") + " needs the operator's approval in Mr Goose." }, statusCode: 403);
                     // file tools (create_file/list_files/read_file) operate on the operator's current organizer session
                     var mcpSession = (await db.Settings.FindAsync("organizer.active_session"))?.Value;
                     var raw = await organizer.ExecuteDataToolAsync(tool, toolArgs, string.IsNullOrWhiteSpace(mcpSession) ? null : mcpSession);
@@ -258,6 +269,8 @@ public static class ControlEndpoints
                         await hub.Clients.All.SendAsync("organizerOpen", new { kind = shown["kind"]!.GetValue<string>(), id = shown["id"]!.GetValue<string>(), sessionId = mcpSession });
                     else if (tool is "update_technique" or "update_prompt" && a.ValueKind == JsonValueKind.Object && a.TryGetProperty("id", out var idEl) && idEl.TryGetInt32(out var changedId))
                         await hub.Clients.All.SendAsync("organizerChanged", new { kind = tool == "update_technique" ? "technique" : "prompt", id = changedId.ToString() });
+                    // the sidebar, and the Arena browser's idea of the open challenge, follow a changed name, link or model list
+                    if (OrganizerService.ChangesChallenge(tool)) await hub.Clients.All.SendAsync("organizerChanged", new { kind = "challenge", id = a.ValueKind == JsonValueKind.Object && a.TryGetProperty("slug", out var changedSlug) ? changedSlug.ToString() : "" });
                     object? parsed; try { parsed = Content(raw); } catch { parsed = raw; }
                     return Results.Ok(new { tool, result = parsed });
                 }

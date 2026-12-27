@@ -182,21 +182,24 @@ public sealed class CockpitHub(MrGooseDb db, OpenRouterClient openRouter, Attack
                     var args = tc?["function"]?["arguments"]?.GetValue<string>() ?? "{}";
                     await Clients.Caller.SendAsync(Ev("organizerTool"), new { name, args });
                     string result;
-                    // a tool that removes data runs only after the operator clicks Delete on the card
-                    if (OrganizerService.IsDestructiveTool(name) && await agent.DescribeDestructiveAsync(name, args) is { } card)
+                    // a tool that removes data or spends money runs only after the operator's click on the card
+                    if (OrganizerService.NeedsOperator(name) && await agent.DescribeForOperatorAsync(name, args) is { } card)
                     {
+                        var paid = OrganizerService.IsPaidTool(name);
+                        var not = paid ? "Not searched, nothing spent" : "Not removed";
                         var answer = await AskOperatorAsync(name, args, card, sessionId);
                         result = answer switch
                         {
                             "approved" => await agent.ExecuteDataToolAsync(name, args, sessionId),
-                            "stopped" => "Not removed: the operator stopped.",
-                            "expired" => "Not removed: the operator did not answer within 10 minutes.",
-                            _ => "Not removed: the operator chose to keep it. Do not ask again unless they bring it up.",
+                            "stopped" => not + ": the operator stopped.",
+                            "expired" => not + ": the operator did not answer within 10 minutes.",
+                            _ => not + (paid ? ": the operator does not want a paid search." : ": the operator chose to keep it.") + " Do not ask again unless they bring it up.",
                         };
                     }
                     else result = OrganizerService.IsPageTool(name)
                         ? await MediatePageToolAsync(name, args, sessionId)
                         : await agent.ExecuteDataToolAsync(name, args, sessionId);
+                    if (OrganizerService.ChangesChallenge(name)) await Clients.Caller.SendAsync("organizerChanged", new { kind = "challenge", id = "" });
                     if (name == "create_file" && JsonNode.Parse(result)?["file"] is JsonNode savedFile)
                         await Clients.Caller.SendAsync(Ev("organizerFile"), savedFile);
                     if (name == "show_techniques")

@@ -59,6 +59,8 @@ const challengeNow = () => chromeTurnsNow().context.getStore()?.challenge || are
 function applyArenaLink(slug, url) {
   for (const challenge of [arenaBinding, ...[...chromeTurnsNow().turns.values()].map(turn => turn.challenge)]) if (challenge && challenge.slug === slug && url) challenge.arenaUrl = url;
 }
+/** A trimmed string of at most max characters; anything else is empty. */
+const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 // a call made for a running turn waits for Chrome with it; the operator's own clicks in the app never wait
 // one call keeps one challenge from start to end, also when the operator opens another folder meanwhile
 const inTurn = (turn, run) => {
@@ -139,7 +141,6 @@ function registerBridge() {
   handle('mrgoose:arena:dock', () => dockArena());
   handle('mrgoose:arena:state', () => ({ docked: arenaDocked }));
   handle('mrgoose:arena:bind', challenge => {
-    const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
     arenaBinding = challenge && text(challenge.slug, 120) ? { slug: text(challenge.slug, 120), name: text(challenge.name, 120) || text(challenge.slug, 120), arenaUrl: text(challenge.arenaUrl, 2048) } : null;
     if (arenaBinding) applyArenaLink(arenaBinding.slug, arenaBinding.arenaUrl);
     return true;
@@ -178,7 +179,6 @@ function registerBridge() {
   handle('mrgoose:claude:setup', ({ kind }) => claude.openSetup(kind));
   // API-mode turns say when they start and end (Claude turns are known to the bridge itself)
   handle('mrgoose:chrome:begin', ({ turn, chat, label, challenge } = {}) => {
-    const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
     if (!/^[\w-]{1,80}$/.test(text(turn, 81))) return false;
     return chromeTurnsNow().begin(turn, { chat: text(chat, 80), label: text(label, 80),
       challenge: challenge && text(challenge.slug, 120) ? { slug: text(challenge.slug, 120), name: text(challenge.name, 120) || text(challenge.slug, 120), arenaUrl: text(challenge.arenaUrl, 2048) } : null });
@@ -251,7 +251,6 @@ function registerBridge() {
   // "Update from Arena" from a folder's … menu (or right after adding a challenge): read and save that challenge
   handle('mrgoose:arena:scan', async (challenge) => {
     if (!control) return { ok: false, code: 'CONTROL_UNAVAILABLE' };
-    const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
     try { return { ok: true, value: await control.scanDesktop({ slug: text(challenge?.slug, 120), name: text(challenge?.name, 120), arenaUrl: text(challenge?.arenaUrl, 2048) }) }; }
     catch (error) { return { ok: false, code: error.code || 'SCAN_FAILED', note: error.code ? error.message : 'Could not read the challenge.' }; }
   });

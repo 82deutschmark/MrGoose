@@ -164,7 +164,11 @@ The order is that of `ScreenList`. `desk/screens.ts` holds the value.
    8a. 4a: the picture sends printable characters as `text` events; a `keydown` types nothing, except Enter. `input.pass` is taken only while `picture.start` answered `live` for that tab; on `still`, offer Bring Forward. Make a new `sendId` for each press. When `Origin.scenario` is "", compare by `Origin.code`. `toggleDrawer()` is called before the Arena shows.
    8b. 4b: `ResultsFolder.changed` says which competition changed last, and the time for "Saved".
    8c. 4c: provide `CODE_STEPS` (`engine/own-names.ts`), and use `ChainRunner` and `IdleFinder` from `engine/`.
-   8d. 4d: the tag files are in `core/` (`tag-*.ts`, `token-families.ts`).
+   8d. 4d: the tag files are in `core/` (`tag-*.ts`, `token-families.ts`, `json-text.ts`). Since 28-Dec-2026:
+      8d1. `token-families.json` also says how a family groups calls and results, writes a tool's input and goes on after a result. It is data only, and Swan Singer uses the same file.
+      8d2. `tag-turns.ts` lays blocks out as the published template does, `tag-calls.ts` gives calls and results their numbers, `tag-builder.ts` writes the text.
+      8d3. An API is one entry in `tag-apis.ts`. Its file only names the parts that `tag-conversation.ts` found.
+      8d4. `core/tag-templates.spec.ts` holds the expected output of all 13 families, rendered from their own templates.
    8e. 4e: `tapeBuild` takes a broken tool input or a false date without a problem, so Tape checks those itself. `data-swan-box` is on every exact text box, so the markers look only at those of the Arena and Chat.
    8f. 4f: `keepText()` shows the Library itself. `restore` takes the name that DELETE gave as `removed` and answers with the name the file has now.
    8g. 4g: put `aria-current` on the open chat's row. The Compare window's root has the class `swan-root`, `kit/swan.css` and one `swan-dialog-host`. Set Up uses `swan-menu`, not `menuAt`, which would lie behind the panel.

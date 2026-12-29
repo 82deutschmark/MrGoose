@@ -1,8 +1,8 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
- * PURPOSE: Every real token of the chosen family with its number, or those out of the operator's own model's file. Claude's are not
- *          public. Ported from TokenList in TagsView.swift.
+ * Date: 28-Dec-2026
+ * PURPOSE: Every real token of the chosen family with its number, or those out of the operator's own model's file. An API has
+ *          none, and says why. Ported from TokenList in TagsView.swift.
  * SRP/DRY check: Pass - shows the list. Reading a file is the store's.
  */
 import { Component, inject } from '@angular/core';
@@ -31,7 +31,7 @@ import { TagsStore } from './tags.store';
       </ul>
       <p>“Typing it works too” means the tokenizer turns the plain characters into the real token whatever its settings.</p>
     } @else {
-      <swan-empty-pane emoji="🔒" title="Not public" text="Anthropic does not publish Claude's own tokens." />
+      <swan-empty-pane emoji="🔒" title="No tokens" [text]="store.api()?.noTokens ?? ''" />
     }
   `,
   styles: `

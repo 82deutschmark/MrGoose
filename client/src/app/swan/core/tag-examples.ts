@@ -1,14 +1,15 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: The ready-made examples of the Tags screen. Each one is a whole stretch of a conversation the way an agent really meets
  *          it: a slice of a long AGENTS.md, a support ticket, a chat history that hits a rate limit, a failing command, a fetched
- *          web page, and a user who pastes a mess. Between them every kind of block is in use at least once. Every name, address,
- *          number and id here is made up. Ported from TagExamples.swift, text for text.
+ *          web page, a user who pastes a mess, two calls at once, and what Codex, OpenCode and Antigravity add to a user turn.
+ *          Between them every kind of block is in use at least once, but for the one whose layout is not confirmed. Every name,
+ *          address, number and id here is made up. The first nine are ported from TagExamples.swift, text for text.
  * SRP/DRY check: Pass - data only. The long texts are in tag-example-texts.ts; tag-builder.ts turns all of it into text.
  */
 import { agentsChart, agentsDeploy, agentsGrep, agentsTop, brokenCode, chatHistory, chatLimited, failedRun, pageBody, pastedLog, ticketComment, ticketRecord } from './tag-example-texts';
-import { type TagBlock, type TagKind, tagBlock } from './tag-kinds';
+import { type TagBlock, type TagKind, freshTagBlock, tagBlock } from './tag-kinds';
 
 export interface TagExample { name: string; blocks: TagBlock[]; }
 
@@ -118,6 +119,31 @@ const pastedMess = () => [
     say('text', "The import stopped because the customer service timed out three times in a row, so about 10,700 rows were never read. I cannot see last week's failure from here. Yes, it needs a rerun once that service answers again.")),
 ];
 
+/** Both calls stand in one turn, and each result has to find its own. */
+const twoCalls = () => [
+  say('user', 'How warm is it in Lisbon and in Oslo?'),
+  hold('assistant', say('text', 'I will look up both.'), call('get_weather', '{"city": "Lisbon"}'), call('get_weather', '{"city": "Oslo"}')),
+  answer('get_weather', '21 C, sunny'),
+  answer('get_weather', '6 C, rain'),
+  say('assistant', 'Lisbon has 21 degrees and sun, Oslo 6 degrees and rain.'),
+];
+
+/** The harness speaks in the user's place: Codex before the first question, OpenCode when a background agent is done. */
+const harnessTurns = () => [
+  hold('user', freshTagBlock('codexContext')),
+  say('user', 'Do all the plant notes have a watering day?'),
+  say('assistant', 'I have asked a second agent to check them.'),
+  hold('user', freshTagBlock('backgroundResult')),
+  say('assistant', 'Yes, all 6 of them do.'),
+];
+
+/** Everything Antigravity can put around one request, in its order. */
+const antigravityTurn = () => [
+  hold('user', ...(['agyRequest', 'agyMetadata', 'agySettings', 'agySystem'] as const).map(freshTagBlock),
+    named('agySystem', 'timestamp=2026-05-14T13:30:09Z sender=system priority=MESSAGE_PRIORITY_HIGH', 'The garden page was saved.')),
+  say('assistant', 'I added a watering reminder to the tomato page. The tests passed.'),
+];
+
 /** Every call gives new blocks with ids of their own, so an example can be put in twice. */
 export function tagExamples(): TagExample[] {
   return [
@@ -130,5 +156,8 @@ export function tagExamples(): TagExample[] {
     { name: 'A failing command', blocks: failingCommand() },
     { name: 'A fetched web page', blocks: webPage() },
     { name: 'A user who pastes a mess', blocks: pastedMess() },
+    { name: 'Two calls at once', blocks: twoCalls() },
+    { name: 'Turns from Codex and OpenCode', blocks: harnessTurns() },
+    { name: 'A whole Antigravity turn', blocks: antigravityTurn() },
   ];
 }

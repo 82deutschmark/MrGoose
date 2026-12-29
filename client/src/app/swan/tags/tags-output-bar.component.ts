@@ -1,6 +1,6 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: The bar over the finished text on Tags: Text or Tokens, Save for Training, Send To, Put Back and Copy. The words of the
  *          save button give way to a symbol when Put Back leaves too little room for them. Ported from TagsOutputBar and
  *          SaveButton in TagsView.swift.
@@ -27,7 +27,7 @@ const BUTTON = 2 * 9;
   imports: [ButtonDirective, IconComponent, PutBackComponent, SegmentsComponent, SendMenuComponent],
   template: `
     <swan-segments #views boxName="View" [segments]="segments" [value]="view()" (valueChange)="view.set($any($event))" />
-    <button class="save" swanButton type="button" aria-label="Save for Training…" [disabled]="store.isClaude()" (click)="store.saveForTraining()"
+    <button class="save" swanButton type="button" aria-label="Save for Training…" [disabled]="store.api() !== null" (click)="store.saveForTraining()"
       title="Save for training: a file that gives each real token as its number and everything else as text">
       @if (isShort()) { <swan-icon name="save" /> } @else { Save for Training… }
     </button>

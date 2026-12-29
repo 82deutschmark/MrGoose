@@ -1,6 +1,6 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: The right pane of Tags: the finished text with its real tokens in purple, or the list of the family's tokens, and how
  *          many of each there are. Ported from TagsOutput in TagsView.swift.
  * SRP/DRY check: Pass - shows what the store worked out. The bar is tags-output-bar, the token list token-list.
@@ -23,7 +23,7 @@ import { TokenListComponent } from './token-list.component';
       <div class="text" tabindex="0" role="region" aria-label="The finished text">@for (piece of store.output().pieces; track $index) {<span [class.token]="piece.token !== undefined">{{ piece.text }}</span>}</div>
     }
     <div class="foot">
-      @if (!store.isClaude()) { <span class="tokens"><span class="dot" aria-hidden="true"></span>{{ store.output().tokenCount }} real tokens, in purple</span> }
+      @if (!store.api()) { <span class="tokens"><span class="dot" aria-hidden="true"></span>{{ store.output().tokenCount }} real tokens, in purple</span> }
       <span class="count">{{ characters() }} characters</span>
     </div>
   `,

@@ -1,6 +1,6 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: One block on Tags: its kind in the colour of its layer, its name, how far back it lies, whether its markers are only
  *          typed, the menus that add, wrap, move and remove, and its text. Ported from TagRow and TagRowButtons in
  *          TagsView.swift.
@@ -31,7 +31,7 @@ const MORE: MenuEntry[] = [
   host: { '[style.--layer]': 'colour()', role: 'group', '[attr.aria-label]': 'facts().label' },
   template: `
     <div class="head" [class.tall]="hasLines()">
-      <swan-name-label class="kind" [emoji]="emoji()" [text]="facts().label" />
+      <swan-name-label class="kind" [title]="facts().about ?? ''" [emoji]="emoji()" [text]="facts().label" />
       @if (facts().nameLabel; as label) {
         <!-- No input: a header or a "From" can have several lines, and an input would run them together. -->
         <swan-growing-text class="name" [boxName]="label" [placeholder]="label" [title]="label" [singleLine]="true" [text]="block().name" [least]="20" [most]="120" (textChange)="store.change(block().id, { name: $event })" />

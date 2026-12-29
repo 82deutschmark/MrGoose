@@ -1,17 +1,17 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: The blocks on Tags, the model family whose markers they get, and the finished text, which is worked out again after
  *          every change. Blocks and family stay between launches. Also reads the token list of a model of the operator's own
  *          and saves the pieces for training. Ported from TagsModel in TagsView.swift.
- * SRP/DRY check: Pass - state and files. Blocks to text is core/tag-builder.ts and core/tag-claude.ts, changing the tree is
+ * SRP/DRY check: Pass - state and files. Blocks to text is core/tag-builder.ts and core/tag-apis.ts, changing the tree is
  *          block-tree.ts, laying out an attempt is core/past-blocks.ts.
  */
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Answer, PastInHand, TextScreen } from '../contracts';
 import { blocksOfAttempt } from '../core/past-blocks';
+import { TAG_APIS } from '../core/tag-apis';
 import { TagBuilder, type TagOutput } from '../core/tag-builder';
-import { claudeRequest } from '../core/tag-claude';
 import { tagExamples } from '../core/tag-examples';
 import { type TagBlock, type TagKind, freshTagBlock, tagBlock } from '../core/tag-kinds';
 import { type FamilyToken, TOKEN_FAMILIES, type TokenFamily, tokensInFile } from '../core/token-families';
@@ -19,9 +19,6 @@ import { SWAN_BRIDGE } from '../desk/tokens';
 import { kept } from '../kit/kept';
 import { addedInside, changed, isBlockTree, isEmptyBlock, moved, removed, rowsOf, wrapped } from './block-tree';
 
-/** Not a family: Claude's markers are not public, so its API format is shown instead. */
-export const CLAUDE = 'claude';
-const CLAUDE_NOTE = "Anthropic does not publish Claude's own markers. Tool results arrive inside a user turn, so the user's words and a stranger's text share one role. Markers typed inside content use Qwen's style.";
 const JSON_FILES = [{ name: 'JSON', extensions: ['json'] }];
 
 @Injectable({ providedIn: 'root' })
@@ -39,23 +36,25 @@ export class TagsStore implements TextScreen {
   readonly blocks = computed(() => this.tree());
   readonly rows = computed(() => rowsOf(this.tree()));
   readonly chosen = computed(() => this.familyId());
-  readonly isClaude = computed(() => this.familyId() === CLAUDE);
+  /** Set when an API's format is chosen in place of a family. */
+  readonly api = computed(() => TAG_APIS.find(api => api.id === this.familyId()) ?? null);
   readonly problem = this.shownProblem.asReadonly();
 
   private readonly listed = computed(() => TOKEN_FAMILIES.find(family => family.id === this.familyId()) ?? null);
-  /** null for the Claude API. */
+  /** null for an API. */
   readonly family = computed<TokenFamily | null>(() => {
     const family = this.listed(), own = this.own();
     return family && own ? { ...family, tokens: own.tokens } : family;
   });
-  readonly note = computed(() => (this.isClaude() ? CLAUDE_NOTE : this.listed()?.note ?? ''));
+  readonly note = computed(() => this.api()?.note ?? this.listed()?.note ?? '');
   readonly tokenSource = computed(() => this.own()?.folder ?? this.family()?.source ?? '');
   readonly hasOwnTokens = computed(() => this.own() !== null);
 
   private readonly builder = computed(() => new TagBuilder(this.family() ?? TOKEN_FAMILIES[0]));
   readonly output = computed<TagOutput>(() => {
-    if (!this.isClaude()) return this.builder().build(this.tree());
-    const text = claudeRequest(this.tree(), this.builder());
+    const api = this.api();
+    if (!api) return this.builder().build(this.tree());
+    const text = api.request(this.tree(), this.builder());
     return { pieces: [{ text }], text, tokenCount: 0, distance: new Map() };
   });
 

@@ -1,12 +1,13 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: The left pane of Tags: the model family with its note, Past, Examples and Add, and under them every block as a row,
  *          each level a little further in. Ported from TagsBar and the list in TagsView.swift.
  * SRP/DRY check: Pass - the bar and the list. One row is tag-row.component.ts, the Add menu is kind-menu.component.ts.
  */
 import { Component, computed, inject } from '@angular/core';
 import type { MenuEntry } from '../contracts';
+import { TAG_APIS } from '../core/tag-apis';
 import { tagExamples } from '../core/tag-examples';
 import { TOKEN_FAMILIES } from '../core/token-families';
 import { familyEmoji } from '../kit/emoji';
@@ -15,9 +16,9 @@ import { PastButtonComponent } from '../past/past-button.component';
 import { PastStripComponent } from '../past/past-strip.component';
 import { KindMenuComponent } from './kind-menu.component';
 import { TagRowComponent } from './tag-row.component';
-import { CLAUDE, TagsStore } from './tags.store';
+import { TagsStore } from './tags.store';
 
-const FAMILIES = [...TOKEN_FAMILIES.map(({ id, name }) => ({ id, label: `${familyEmoji(id)} ${name}` })), { id: CLAUDE, label: `${familyEmoji(CLAUDE)} Claude API` }];
+const FAMILIES = [...TOKEN_FAMILIES, ...TAG_APIS].map(({ id, name }) => ({ id, label: `${familyEmoji(id)} ${name}` }));
 
 @Component({
   selector: 'swan-tag-blocks',
@@ -56,7 +57,7 @@ export class TagBlocksComponent {
   protected readonly family = computed(() => FAMILIES.find(one => one.id === this.store.chosen())?.label ?? '');
   protected readonly families = computed<MenuEntry[]>(() => {
     const items = FAMILIES.map((one): MenuEntry => ({ kind: 'item', ...one, ticked: one.id === this.store.chosen() }));
-    return [...items.slice(0, -1), { kind: 'divider' }, ...items.slice(-1)];
+    return [...items.slice(0, -TAG_APIS.length), { kind: 'divider' }, ...items.slice(-TAG_APIS.length)];
   });
   protected readonly examples = tagExamples().map(({ name }): MenuEntry => ({ kind: 'item', id: name, label: name }));
 

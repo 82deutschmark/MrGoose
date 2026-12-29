@@ -1,6 +1,6 @@
 /*
  * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Date: 28-Dec-2026
  * PURPOSE: One emoji for each thing the layout names. Labels only: an emoji never goes into text that is copied, sent, saved or
  *          filled in, and never into an id. Ported from Emoji.swift; the screens' own are in desk/screens.ts.
  * SRP/DRY check: Pass - the list and the few lookups by name. Nothing else decides on an emoji.
@@ -41,7 +41,9 @@ export const HABIT_EMOJI = {
 export const LAYER_EMOJI: Record<TagLayer, string> = { 1: '🎙️', 2: '🎓', 3: '⚙️', 4: '🖼️' };
 export const TAG_EMOJI: Record<TagKind, string> = {
   system: '👑', user: '👤', assistant: '🤖', tool: '🔧', think: '💭', call: '📞', result: '🧾', reminder: '🔔', document: '📕', email: '✉️',
-  truncated: '✂️', numbered: '📏', custom: '🖍️', text: '🅰️', json: '🧱', html: '📰', heading: '#️⃣', fence: '📟', yaml: '🪪', mail: '📮', quote: '🦜',
+  truncated: '✂️', numbered: '📏', custom: '🖍️',
+  codexContext: '🏠', backgroundResult: '📬', agyRequest: '🙋', agyMetadata: '🕰️', agySettings: '🔩', agySystem: '🪂', agyEphemeral: '🫧',
+  text: '🅰️', json: '🧱', html: '📰', heading: '#️⃣', fence: '📟', yaml: '🪪', mail: '📮', quote: '🦜',
 };
 
 const GROUPS: Record<string, string> = {

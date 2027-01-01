@@ -1,7 +1,7 @@
 /*
  * Author: Claude Opus 5.6
  * Date: 26-Dec-2026
- * PURPOSE: Typed access to the DASH engine (public/engine/dash-engine.js, MIT, Mark Barney), which holds the 196 text
+ * PURPOSE: Typed access to the DASH engine (public/engine/dash-engine.js, MIT, Mark Barney), which holds the 199 text
  *          transforms, the Tone habits and the Tape transcript builder. Loaded once, on first use, so it does not slow
  *          the start of the app. Everything runs locally; no text leaves the machine.
  * SRP/DRY check: Pass - a door to the engine only. The older Encoders.cs stays as the Prompt Library's own encoder.

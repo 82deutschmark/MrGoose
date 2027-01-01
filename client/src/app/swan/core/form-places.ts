@@ -45,7 +45,9 @@ export function placeOf(field: FormField, scenario: Scenario): Place | null {
 export function ruleOf(field: FormField, scenario: Scenario): FieldRule | null {
   if (field.injection > 0) {
     const rules = placeOf(field, scenario)?.fields ?? [];
-    return rules.find(rule => rule.name === field.label) ?? rules.find(rule => field.key.endsWith(`-field-${rule.name}`)) ?? null;
+    // Last, as the Mac's rule(for:) has it since 31-Dec-2026: the same name but for capitals and spaces.
+    return rules.find(rule => rule.name === field.label) ?? rules.find(rule => field.key.endsWith(`-field-${rule.name}`))
+      ?? rules.find(rule => plainName(rule.name) === plainName(field.label)) ?? null;
   }
   // The page writes "First name" for "first". The longest name that fits, so "email" does not take "Email domain".
   const label = plainName(field.label), known = scenario.identity.filter(rule => plainName(rule.name));

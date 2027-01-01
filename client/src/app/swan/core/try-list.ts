@@ -10,6 +10,7 @@ import type { NamedText, Outcome, PastAttempt, PastInHand, RunDetail, TriesDocum
 import { certainty } from './attempt-detail';
 import { compareNaturally } from './characters';
 import { MARKERS_PLACE } from './form-places';
+import { endSeries, noteChat, noteHandedIn } from './try-series';
 import { type TextParts, sameTexts, splitTexts, wasSentFrom } from './try-texts';
 
 export { sameTexts } from './try-texts';
@@ -200,6 +201,12 @@ export class TryList {
     found.sent = [...found.sent ?? [], now.toISOString()];
     this.changed = true;
   }
+
+  /** The series of sends, as try-series.ts keeps them (31-Dec-2026): the chat a single send began, each time it was handed to the judge,
+   *  and why a series ended early. */
+  noteChat(id: string, chat: string, series: string): void { if (noteChat(this.find(id), chat, series)) this.changed = true; }
+  noteHandedIn(id: string, series: string, date?: Date): void { if (noteHandedIn(this.find(id), series, date)) this.changed = true; }
+  endSeries(id: string, series: string, why: string, shown?: string): void { if (endSeries(this.find(id), series, why, shown)) this.changed = true; }
 
   /** A chat was begun with the texts of a version. Gives its id. */
   beginChat(id: string, version: number, now = new Date()): string {

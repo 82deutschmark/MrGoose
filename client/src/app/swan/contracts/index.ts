@@ -18,3 +18,6 @@ export type * from './backend';
 export type * from './core';
 export type * from './services';
 export type * from './routes';
+export type * from '../assistant/contract';
+export type * from '../steps/swan-steps';
+export type * from '../explore/swan-explore';

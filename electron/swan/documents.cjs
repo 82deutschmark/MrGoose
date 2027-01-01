@@ -1,8 +1,8 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
- * PURPOSE: The six JSON documents of the Swan layout under {data}/swan, and its file dialogs: save a text, choose, read a
+ * Author: Claude Opus 5.6; the documents filings, workbench and explored by Claude Mythos 5.2
+ * Date: 31-Dec-2026
+ * PURPOSE: The nine JSON documents of the Swan layout under {data}/swan, and its file dialogs: save a text, choose, read a
  *          chosen file, show, open a source, open a link. A document that cannot be read is moved aside and never written
  *          over. Answers DocumentsBridge and FilesBridge of client/src/app/swan/contracts/bridge.ts.
  * SRP/DRY check: Pass - the shapes inside the documents belong to the client's stores; whole-file.cjs does the writing. The
@@ -13,7 +13,9 @@ const path = require('node:path');
 const { fail } = require('./problem.cjs');
 const { writeWhole, whenFree, Lines } = require('./whole-file.cjs');
 
-const NAMES = ['dossier', 'library', 'notes', 'attempts', 'tries', 'chats'];
+/** One file each, `{name}.json`. The last three came with the Library's workbench and Explore: what was decided about submissions
+ *  and notes, what sorting can make again, and what was found in the scenarios' worlds. */
+const NAMES = ['dossier', 'library', 'notes', 'attempts', 'tries', 'chats', 'filings', 'workbench', 'explored'];
 const TEXT_LIMIT = 25 * 1024 * 1024;
 /** Documents, which their usual program shows. The library takes any file, and Windows would run or install many of the others. */
 const SHOWS = new Set(['.pdf', '.txt', '.text', '.log', '.md', '.markdown', '.csv', '.tsv', '.json', '.jsonl', '.yaml', '.yml', '.html', '.htm', '.rtf', '.docx', '.odt',

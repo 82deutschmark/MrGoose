@@ -38,7 +38,7 @@ The plan is `27-Dec-2026-swan-singer-layout-plan.md`; the rules for the code are
 
 ## 4. Known differences from the Mac app
 
-1. No find bar in text boxes. No Send in the More menu, on purpose.
+1. Every exact text box has a find bar on Ctrl+F since 31-Dec-2026: find only, no replace. No Send in the More menu, on purpose.
 2. Tab, dead keys and input methods do not pass through the live picture.
 3. Claude in Chat takes no pictures and no temperature. OpenCode is there since section 7; Codex and Gemini are not, nor is Swan Singer's helper program.
 4. Some shortcuts work only on their own screen. Library undo works only on its screen.

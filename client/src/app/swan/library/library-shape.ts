@@ -25,7 +25,10 @@ const isLibrary = has({
   prompts: maybe(listOf(has({
     ...texts('id', 'title', 'folder', 'notes', 'made', 'changed'), ...TAGS, followUps: listOf(isText), texts: listOf(has({ ...texts('name', 'text'), spot: maybe(SPOT) })),
   }))),
-  techniques: maybe(listOf(has({ ...texts('id', 'name', 'about', 'when', 'example'), ...TAGS, needsEncoding: isTruth, isHidden: isTruth, changed: maybe(isText) }))),
+  techniques: maybe(listOf(has({ ...texts('id', 'name', 'about', 'when', 'example'), ...TAGS, needsEncoding: isTruth, isHidden: isTruth, changed: maybe(isText),
+    // what a term of the glossary has besides (core/glossary-terms.ts, 31-Dec-2026)
+    group: maybe(isText), family: maybe(isText), under: maybe(isText), aliases: maybe(listOf(isText)), origin: maybe(isText), parents: maybe(listOf(isText)), papers: maybe(listOf(isText)),
+  }))),
   sources: maybe(listOf(has({ ...texts('id', 'title', 'link', 'notes', 'changed'), ...TAGS, file: maybe(isText), pages: maybe(isNumber), length: isNumber }))),
   models: maybe(listOf(has({ ...texts('id', 'challenge', 'scenario', 'model', 'filters', 'tools', 'called', 'result', 'notes', 'changed'), ...TAGS }))),
   sites: maybe(listOf(has({

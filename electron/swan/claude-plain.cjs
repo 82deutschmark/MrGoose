@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; not installed counts as not reached, and a run that ends well without a word as empty, by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: A plain question to the operator's own Claude Code: no tools, no settings files, no saved session, no brief and no place
  *          in Chrome's queue. Only with a subscription sign-in, and without the variables that could lead to a paid account, so
  *          no question is ever billed by the word. Ported from SubscriptionTools.swift; rules in docs/swan-layout-contracts.md,
@@ -13,6 +13,7 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createParser } = require('../claude-bridge.cjs');
+const { because } = require('./model-cause.cjs');
 const { fail } = require('./problem.cjs');
 const { standIn } = require('./server-answer.cjs');
 
@@ -144,7 +145,7 @@ class ClaudePlain {
     const prompt = promptFrom(messages);
     if (prompt.length > LONGEST) throw fail('This chat is too long for Claude Code. Start a new one.');
     const file = this.#bridge.find();
-    if (!file) throw fail(NOT_READY['not-installed']);
+    if (!file) throw because('unreached', fail(NOT_READY['not-installed']));
     if (this.#now() - this.#checked > CHECK_EVERY) {
       const state = await this.#signIn(file);
       if (state !== 'ready') throw fail(NOT_READY[state]);
@@ -199,7 +200,10 @@ class ClaudePlain {
         if (rest.trim()) read(rest);
         if (result?.ok) held.forEach(pass);
         const said = held.map(event => event.type === 'text' ? event.text : '').join('');
-        finish(result?.ok && hasWords ? null : noAnswer(result?.message || errors || said));
+        if (result?.ok && hasWords) return finish(null);
+        const problem = noAnswer(result?.message || errors || said);
+        // it ran to its end and said nothing, which is another thing than not running at all
+        finish(result?.ok ? because('empty', problem) : problem);
       });
       child.stdin.on('error', () => {});   // it ended before it read the question; `close` says so
       child.stdin.end(prompt);

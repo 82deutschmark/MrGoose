@@ -1,12 +1,15 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; an empty reply says that it was one, by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: One answer from one model on a server of the operator's own, in the chat format LM Studio, Ollama, llama.cpp and vLLM
- *          share, word by word. A setting the server refuses is left out and the question asked again. Ported from the asking
+ *          share, word by word. A setting the server refuses is left out and the question asked again. A server that answers
+ *          and says nothing is marked as empty, so that it can be told from one that was not there. Ported from the asking
  *          half of LocalModels.swift.
- * SRP/DRY check: Pass - who is asked, and who steps in, is models.cjs; requests go through server-calls.cjs.
+ * SRP/DRY check: Pass - who is asked, and who steps in, is models.cjs; requests go through server-calls.cjs; the mark is
+ *          model-cause.cjs.
  */
+const { because } = require('./model-cause.cjs');
 const { fail } = require('./problem.cjs');
 const { open, lines, refusal, worked, withoutKey } = require('./server-calls.cjs');
 const { fitted } = require('./server-models.cjs');
@@ -86,7 +89,7 @@ async function answerFrom(server, { model, levels, messages, thinking, sampling,
     complete ||= piece.isLast;
     if (Number.isFinite(piece.speed) && piece.speed > 0) speed = piece.speed;
   }
-  if (!answered) throw fail('The server sent an empty reply.');
+  if (!answered) throw because('empty', fail('The server sent an empty reply.'));
   // a server that crashes in the middle just closes the line, which is no error by itself
   if (!complete) throw fail('The connection closed before the reply was finished.');
   if (speed) say({ type: 'speed', tokensPerSecond: speed });

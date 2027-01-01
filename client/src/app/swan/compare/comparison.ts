@@ -59,7 +59,7 @@ export function isBeside(one: PastAttempt, other: PastAttempt): boolean {
 
 // ── Pairing ──
 
-function boxOf(name: string, first: string | null, second: string | null): ComparedBox {
+export function boxOf(name: string, first: string | null, second: string | null): ComparedBox {
   const difference = compareTexts(first ?? '', second ?? ''), isSame = (first ?? '') === (second ?? '');
   const state = first !== null && second === null ? 'only in the first' : first === null && second !== null ? 'only in the second' : isSame ? 'the same' : difference.summary;
   return { name, alsoIn: [], first, second, difference, isSame, state };

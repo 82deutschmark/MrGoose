@@ -1,14 +1,17 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; the end of a failed answer says why nothing came, by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: Everything the Swan layout does with models: the servers and their models, and one answer from a line of up to three.
  *          The first in line is asked; the next only when the one before failed before its first word, so two models never mix
  *          in one answer. There are three kinds of route: Claude Code by subscription, a server from the own list, and OpenCode for
  *          what it offers without a bill for each word. Every other one is refused and there is no usual one. Answers ModelsBridge of bridge.ts. Ported from Answering.swift.
+ *          When a line of one model fails before its first word, the `end` part also says why nothing came, as `cause`: "unreached"
+ *          when nobody was there, "empty" when somebody was and said nothing. With more than one model in line it says neither.
  * SRP/DRY check: Pass - the pieces are server-list, server-models, server-answer, own-computers, claude-plain, opencode-plain and pictures. MrGoose's own
  *          paid routes are in other files and are not used here.
  */
+const { causeOf } = require('./model-cause.cjs');
 const { fail, toProblem } = require('./problem.cjs');
 const { ServerList, tidyAddress } = require('./server-list.cjs');
 const { Loader, modelsOn, isServer } = require('./server-models.cjs');
@@ -170,13 +173,15 @@ class Models {
   async #run({ requestId, line, messages, thinking, sampling }, signal) {
     const say = part => this.#emit({ requestId, part });
     const problems = [];
-    let end;
+    let end, cause;
     for (const model of line) {
-      let hasWords = false;
+      let hasWords = false, wasThere = false;
+      // it is there also when it only has to load the model, which can take long
+      const there = () => { wasThere = true; };
       say({ type: 'speaker', model, byFallback: problems.length > 0, ...kept(problems.length ? { passedOver: problems.at(-1) } : undefined) });
       try {
         const pass = part => { if (signal.aborted) return; hasWords ||= part.type !== 'speed'; say(part); };
-        const { sampled } = await this.#askOne(model, { messages, thinking, sampling, signal, say: pass, loading: () => say({ type: 'loading', model }) });
+        const { sampled } = await this.#askOne(model, { messages, thinking, sampling, signal, say: pass, there, loading: () => { there(); say({ type: 'loading', model }); } });
         end = { outcome: 'complete', sampled };
         break;
       } catch (error) {
@@ -184,14 +189,17 @@ class Models {
         const { problem } = toProblem(error, 'swan:models:ask');
         // once a model has begun nobody takes over
         if (hasWords) { end = { outcome: 'failed', problem, sampled: false }; break; }
+        cause = causeOf(error, { wasThere });
         problems.push(line.length === 1 ? problem : `${model.name} (${model.source}): ${problem.slice(0, 200)}`);
       }
     }
     if (signal.aborted) end = { outcome: 'stopped', sampled: false };
-    say({ type: 'end', ...(end ?? { outcome: 'failed', problem: [...(line.length === 1 ? [] : ['No model could answer.']), ...problems].join('\n'), sampled: false }) });
+    // why nothing came is only said for a line of one: with several, the reasons differ and the sentence names each
+    const why = line.length === 1 && cause ? { cause } : {};
+    say({ type: 'end', ...(end ?? { outcome: 'failed', problem: [...(line.length === 1 ? [] : ['No model could answer.']), ...problems].join('\n'), ...why, sampled: false }) });
   }
 
-  async #askOne({ route, model }, { messages, thinking, sampling, signal, say, loading }) {
+  async #askOne({ route, model }, { messages, thinking, sampling, signal, say, loading, there }) {
     if (route.kind === 'claude') {
       await this.#claude.answer({ model, messages, thinking, signal, say });
       return { sampled: false };
@@ -202,6 +210,7 @@ class Models {
     }
     const server = await this.#servers.forRequest(route.url);
     const { copy, levels } = await this.#loader.ready(server, model, { signal, loading });
+    there();
     return answerFrom(server, { model: copy, levels, messages, thinking, sampling, signal, say, pictureAddress: file => this.#pictures.address(file) });
   }
 }

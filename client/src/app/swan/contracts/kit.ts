@@ -19,6 +19,8 @@ export interface TextPlace { start: number; length: number; }
 export interface TextTint extends TextPlace { /** a CSS colour, one of the --swan-* names */ colour: string; }
 /** A click is one place of length 0, a click beside the text an empty list. `adding`: Ctrl was down, so add to what is picked. */
 export interface TextPick { places: TextPlace[]; adding: boolean; }
+/** Other words for one place of a text. A place without length puts them in between. */
+export interface TextEdit extends TextPlace { text: string; }
 
 export interface MenuItem { kind: 'item'; id: string; label: string; hint?: string; ticked?: boolean; disabled?: boolean; danger?: boolean; }
 export interface MenuDivider { kind: 'divider'; }
@@ -51,13 +53,16 @@ export interface KitParts {
   textCounts: Part<'swan-text-counts', 'TextCountsComponent', 'text-counts.component.ts', { text: string }>;
 
   /** The exact text box. Shows a drawn code by itself when a read-only text is one. `textChange` comes only from the operator's
-   *  own typing, pasting and undo, so an untouched text keeps its line endings. */
+   *  own typing, pasting and undo, so an untouched text keeps its line endings. Also a method, put(edits: TextEdit[]): boolean, which
+   *  changes a few words in place as if typed; swan-growing-text has the same. Ctrl+F opens the box's own find bar. */
   exactText: Part<'swan-exact-text', 'ExactTextComponent', 'exact-text.component.ts', {
     text: string; /** what a screen reader calls it */ boxName: string;
     /** true */ editable?: boolean; /** 'mono' */ font?: 'mono' | 'plain'; /** false */ singleLine?: boolean; /** false */ rightToLeft?: boolean;
     /** pixels; fills its parent without it */ tallest?: number; /** none: a place to scroll to and select */ opensAt?: TextPlace | null;
     /** none */ tints?: TextTint[]; /** none */ placeholder?: string;
   }, { textChange: string; pick: TextPick; /** Return in a single-line box */ enter: void; /** pasted or dropped */ pictures: File[]; files: File[] }>;
+  /** The find bar of an exact text box. Every box places its own on Ctrl+F. */
+  findBar: Part<'swan-find-bar', 'FindBarComponent', 'find-bar.component.ts', { anchor: HTMLElement; boxName: string; words: string; found: number; lit: number }, { wordsChange: string; step: 1 | -1; closed: void }>;
   /** Grows with its text from `least` pixels to `most`, then scrolls. */
   growingText: Part<'swan-growing-text', 'GrowingTextComponent', 'growing-text.component.ts', {
     text: string; boxName: string; least: number; /** 320 */ most?: number; /** true */ editable?: boolean; /** 'mono' */ font?: 'mono' | 'plain';

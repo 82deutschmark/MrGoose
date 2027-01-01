@@ -7,6 +7,7 @@
 import { Injector, inject, type Provider, type Type } from '@angular/core';
 import type { MrGooseSwanApi, TakerId, TextScreen } from '../contracts';
 import { ArenaTabsStore } from '../arena/arena-tabs.store';
+import { AssistantDeskStore } from '../assistant/desk.store';
 import { BackendClient } from '../core/backend-client';
 import * as tokens from '../desk/tokens';
 import { DeskService } from '../desk/desk.service';
@@ -31,6 +32,9 @@ import { ChatStore } from '../chat/chat.store';
 import { CompareStore } from '../compare/compare.store';
 import { ModelsStore } from '../models/models.store';
 import { ShellStore } from './shell.store';
+import { StepsStore } from '../steps/steps.store';
+import { ExploreStore } from '../explore/explore.store';
+import { ExploredStore } from '../explore/explored.store';
 
 /** The store of each screen that takes a text. */
 export const TAKERS: Record<TakerId, Type<TextScreen>> = {
@@ -62,6 +66,10 @@ export const SWAN_PROVIDERS: Provider[] = [
   { provide: tokens.SWAN_MODELS, useExisting: ModelsStore },
   { provide: tokens.SWAN_CHAT, useExisting: ChatStore },
   { provide: tokens.SWAN_TRANSFORM, useExisting: TransformStore },
+  { provide: tokens.SWAN_ASSISTANTS, useExisting: AssistantDeskStore },
+  { provide: tokens.SWAN_STEPS, useExisting: StepsStore },
+  { provide: tokens.SWAN_EXPLORE, useExisting: ExploreStore },
+  { provide: tokens.SWAN_EXPLORED, useExisting: ExploredStore },
   { provide: CODE_STEPS, useValue: SCAN_CODE_STEPS },
   { provide: tokens.SWAN_TAKER, useFactory: takers },
 ];

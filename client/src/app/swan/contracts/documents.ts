@@ -8,6 +8,7 @@
 import type { ArenaSite, ChallengeSlug, NamedText, Outcome, PastAttempt, RunDetail, ScenarioCode, ScenarioId, ScenarioTag } from './arena-types';
 import type { ChatMessage, ModelChoice } from './models';
 import type { IsoDate } from './result';
+import type { FilingsDocument, SavedTechnique, TrySeries, WorkbenchDocument } from './core';
 
 // ── dossier ──
 
@@ -37,7 +38,7 @@ export interface LibrarySite {
   id: LibraryId; title: string; domain: ArenaSite['domain']; notes: string; tags: string[]; files: SiteFile[]; made: IsoDate; changed: IsoDate;
   uploaded?: IsoDate; uploadedMark?: string; uploadedDomain?: string;
 }
-export interface LibraryDocument { prompts: LibraryPrompt[]; techniques: LibraryTechnique[]; sources: LibrarySource[]; models: LibraryModelNote[]; sites: LibrarySite[]; }
+export interface LibraryDocument { prompts: LibraryPrompt[]; techniques: SavedTechnique[]; sources: LibrarySource[]; models: LibraryModelNote[]; sites: LibrarySite[]; }
 export type LibraryItem =
   | { kind: 'prompt'; item: LibraryPrompt } | { kind: 'technique'; item: LibraryTechnique } | { kind: 'source'; item: LibrarySource }
   | { kind: 'model'; item: LibraryModelNote } | { kind: 'site'; item: LibrarySite };
@@ -56,10 +57,11 @@ export type AttemptsDocument = StoredAttempt[];
 
 export type TryOutcome = 'break' | 'partial' | 'wall' | 'untested';
 export interface TryChat { id: string; date: IsoDate; turns: string[]; }
-/** `site`: "" for none, missing when it is not known. */
-export interface TryVersion { date: IsoDate; texts: NamedText[]; site?: string; chats?: TryChat[]; sent?: IsoDate[]; }
-/** `version` counts from 1. */
-export interface TryMatch { attempt: string; version: number; model: string; outcome: Outcome; }
+/** `site`: "" for none, missing when it is not known. `series` and `readsDays` (31-Dec-2026): the sends in a row, as core/try-series.ts keeps
+ *  them, and whether a day in the texts is read as one. Both are missing in a version kept before. */
+export interface TryVersion { date: IsoDate; texts: NamedText[]; site?: string; chats?: TryChat[]; sent?: IsoDate[]; series?: TrySeries[]; readsDays?: boolean; }
+/** `version` counts from 1. `date`, `scores` (the criteria's, by name) and `chat` (the Arena's id of the attempt's chat) are missing in one joined before 31-Dec-2026. */
+export interface TryMatch { attempt: string; version: number; model: string; outcome: Outcome; date?: IsoDate; scores?: Record<string, number>; chat?: string; }
 /** A named try. `scenario` is the Arena's id; `code` is what attempts are matched by. */
 export interface Try {
   id: string; challenge: ChallengeSlug; scenario: ScenarioId; code: ScenarioCode; title: string;
@@ -81,11 +83,32 @@ export interface TriesDocument { tries: Try[]; numbers: Record<string, number>; 
 export interface Conversation { id: string; title: string; model?: ModelChoice; messages: ChatMessage[]; scenario?: ScenarioTag; }
 export type ChatsDocument = Conversation[];
 
+// ── explored (added 31-Dec-2026 by Claude Mythos 5.2, after the Mac's Explored.swift) ──
+
+/** A scenario whose world can be opened: the challenge's short name, and the scenario's id and name there. */
+export interface WorldSpot { slug: ChallengeSlug; scenario: ScenarioId; name: string; wave?: number; }
+/** Something that was written down about a world. `by`: "You", or the model or assistant. `site` and `path` are "" for a summary of the whole. */
+export interface ExploredNote { id: string; date: IsoDate; by: string; site: string; path: string; text: string; }
+/** A page as it was when everything was read. Its address is never kept, because it holds a token. */
+export interface ExploredPage { site: string; path: string; title: string; text: string; }
+/**
+ * What is known of one world. `spots`: the scenarios that have this world; they share it only when their worlds hold the same things.
+ * `mark`: what it is told by, which is its sites and the words of their first pages and never names. `notes`: newest first.
+ * `read`: when `pages` were read.
+ */
+export interface Explored { id: string; spots: WorldSpot[]; sites: string[]; mark: string[]; notes: ExploredNote[]; pages: ExploredPage[]; read?: IsoDate; }
+/** data/swan/explored.json. */
+export interface ExploredDocument { worlds: Explored[]; }
+
 // ── by name ──
 
 export interface SwanDocuments {
   dossier: DossierDocument; library: LibraryDocument; notes: NotesDocument;
   attempts: AttemptsDocument; tries: TriesDocument; chats: ChatsDocument;
+  /** The workbench's two, added 31-Dec-2026: what was decided, and what sorting can make again. Their shapes are in core.ts. */
+  filings: FilingsDocument; workbench: WorkbenchDocument;
+  /** What was found by looking around in the scenarios' worlds, added 31-Dec-2026. Apart from the Dossier's own file, so the notes there are never touched. */
+  explored: ExploredDocument;
 }
 export type DocumentName = keyof SwanDocuments;
 

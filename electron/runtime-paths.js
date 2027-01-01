@@ -16,6 +16,8 @@ function resolveRuntimePaths({ isPackaged, projectRoot, resourcesPath, userDataP
     database: env.MRGOOSE_DB_PATH || path.join(isPackaged || env.MRGOOSE_DATA_DIR ? data : backendDirectory, 'mrgoose.db'),
     client: isPackaged ? path.join(resourcesPath, 'client') : path.join(projectRoot, 'client', 'dist', 'client', 'browser'),
     adapter: path.join(projectRoot, 'mcp', 'server.cjs'),
+    // the Swan Singer layout's own tool server for assistants, for Set Up's Copy Command
+    swanAdapter: path.join(projectRoot, 'mcp', 'swan-server.cjs'),
   };
 }
 module.exports = { resolveRuntimePaths };

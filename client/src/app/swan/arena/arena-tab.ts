@@ -26,7 +26,7 @@ import { TabDrafts, boxName } from './tab-drafts';
 import { addSurface, bringModels, bringSite, chooseSite, fillNow, putNow, setModels } from './tab-fill';
 import { carryOn, putBack, useAgain, type Unfinished } from './tab-returns';
 import { settleIn } from './tab-settle';
-import { fitsBatch, isBatch, modelNamed, pageModel, stateOf, type Arrival, type KeptTab } from './tab-state';
+import { fitsBatch, isBatch, isUnjudged, modelNamed, pageModel, stateOf, type Arrival, type KeptTab } from './tab-state';
 
 export const NO_CHALLENGE = 'Open a challenge on the page first.';
 const SLOWED = 'The Arena asked to slow down, so nothing was read. Press Refresh in a few minutes.';
@@ -195,6 +195,7 @@ export class ArenaTab implements SwanArenaTab {
     return glance ? glance.filled || (glance.folded && typed) : typed;
   });
   readonly state = computed(() => stateOf({
+    unjudged: isUnjudged(this.glance()), waits: !!this.arrival?.texts.length,
     running: this.glance()?.running === true, holdsText: this.holdsText(), models: this.models(), attempts: this.attempts(), judged: this.judged(),
     hasDrafts: this.texts.hasAt(this.slug(), this.form()?.scenario ?? this.scenarioId()) || this.texts.canFill(),
     showsAttempt: this.glance()?.attempt ?? this.form()?.fields.length === 0, title: this.pageScenario()?.name ?? '',
@@ -212,6 +213,7 @@ export class ArenaTab implements SwanArenaTab {
     if (this.texts.hasAny() || this.texts.hasReplaced()) return 'This tab has text that is not on the page yet.';
     if (this.arrival?.texts.length) return 'The text copied to this tab is not on its page yet.';
     if (this.unfinished()) return 'A past attempt is only partly back in this tab.';
+    if (isUnjudged(this.glance())) return 'The run in this tab is over and was not submitted to the judge. Submit does that.';
     if (this.holdsText()) return 'The boxes on this tab\'s page hold text that was not sent.';
     return this.world.injector.get(SWAN_CHAT, null)?.unasked(this.id) ? 'There is a question to the model in this tab that was not sent.' : null;
   }

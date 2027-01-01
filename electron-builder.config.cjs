@@ -11,7 +11,8 @@ module.exports = {
   // The Arena browser is driven by a separate process (the Playwright server). It runs from real files on disk, with
   // the app's own runtime, so an installed app needs no Node on the machine.
   asarUnpack: ['node_modules/@playwright/**', 'node_modules/playwright/**', 'node_modules/playwright-core/**'],
-  files: ['package.json', 'electron/**/*', 'mcp/catalog.cjs', 'mcp/server.cjs'],
+  // electron/swan/assistant.cjs requires mcp/swan-catalog.cjs, and mcp/swan-server.cjs is the Swan Singer layout's tool server.
+  files: ['package.json', 'electron/**/*', 'mcp/catalog.cjs', 'mcp/server.cjs', 'mcp/swan-catalog.cjs', 'mcp/swan-server.cjs'],
   extraResources: [
     { from: `build/backend/${rid}`, to: 'backend', filter: ['**/*', '!**/*.db*', '!**/*.pdb', '!**/appsettings.Development.json'] },
     { from: 'client/dist/client/browser', to: 'client' },

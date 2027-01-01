@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; Claude Mythos 5.2 (a press can be given more time, 31-Dec-2026)
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: One call's hold on one Arena page. Every step it makes checks first that the tab is still on the call's challenge,
  *          scenario and load, and checks again afterwards. A step is a question to arena-page.js, or a question whose answer
  *          says where to click, followed at once by one real click there. Between steps the call can be stopped.
@@ -69,10 +69,11 @@ class PageWork {
     return answer;
   }
 
-  /** Asks where to click and clicks there once. `hit` says whether it landed; there is no `at` when there was nothing to click. */
-  press(name, values = []) {
+  /** Asks where to click and clicks there once. `hit` says whether it landed; there is no `at` when there was nothing to click.
+   *  `ms`: how long the helper may take to aim, for one that first puts something of the page's away. */
+  press(name, values = [], ms = 20000) {
     this.checkStopped();
-    return this.driver.run(PRESS, { pin: this.pin, name, values, ms: 20000 });
+    return this.driver.run(PRESS, { pin: this.pin, name, values, ms });
   }
 
   /** For cleaning up: also after a stop, and nothing that goes wrong here matters. */

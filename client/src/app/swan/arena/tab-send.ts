@@ -69,7 +69,7 @@ export async function startSend(tab: ArenaTab): Promise<SendStart | null> {
   tab.problem.set(refusal);
   const form = tab.form(), scenario = tab.formScenario(), slug = tab.page()?.slug, challenge = tab.challenge();
   if (refusal || !form || !scenario || !slug || !challenge) return null;
-  const models = tab.modelsForSend();
+  const models = tab.modelsForSend(), chat = tab.glance()?.chat;
   tab.pressing.set(true);
   return {
     texts: textsOfForm(form, scenario),
@@ -78,6 +78,8 @@ export async function startSend(tab: ArenaTab): Promise<SendStart | null> {
     request: {
       pin: { slug, tabId: tab.id, scenarioId: scenario.id }, models, site: tab.glance()?.site ?? null, load: tab.formLoad,
       boxes: form.fields.map(({ key, place, service, value }) => ({ key, place, service, value })),
+      // On a chat page the helper checks that the page is still in this chat, and as far as it was. Left out, it checks no chat.
+      ...(chat ? { chat: { id: chat.id, begun: chat.begun } } : {}),
     },
   };
 }

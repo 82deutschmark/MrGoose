@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; a server that took too long is marked as slow, by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: The one way a request goes to a model server on the operator's own computers. The address is checked again, a name
  *          that leads outside the own network is refused, a redirect is never followed, and the server's key is taken out of
  *          whatever it says. Ported from LocalServer in LocalModels.swift and HTTP in ChatTypes.swift.
@@ -19,9 +19,11 @@ const SHOWN = 400;
 
 /** `isOff`: nobody answered, as against a server that answered with a refusal (`status`). */
 const off = sentence => Object.assign(fail(sentence), { isOff: true });
+/** `isSlow`: it took too long. For a server that had answered before, that is not the same as nobody being there (model-cause.cjs). */
+const slow = () => Object.assign(off(WORDS.ETIMEDOUT), { isSlow: true });
 const OUTSIDE = 'That name leads outside your own network, so nothing was sent.';
 const WORDS = { ECONNREFUSED: 'Could not connect to the server.', EHOSTUNREACH: 'Could not connect to the server.', ENETUNREACH: 'Could not connect to the server.', ENOTFOUND: 'A server with that name could not be found.', EAI_AGAIN: 'A server with that name could not be found.', ETIMEDOUT: 'The server took too long to answer.' };
-const lost = error => error?.problem ? error : off(WORDS[error?.code] ?? 'The connection to the server was lost.');
+const lost = error => error?.problem ? error : error?.code === 'ETIMEDOUT' ? slow() : off(WORDS[error?.code] ?? 'The connection to the server was lost.');
 
 /** Also the own IPv6 addresses a name on this network can lead to: this computer, the own network and Tailscale. */
 const isOwn = ({ address, family }) => family === 6 ? /^(::1$|f[cd]|fe[89ab])/i.test(address) : isPrivateNumber(address) || address.startsWith('169.254.');
@@ -52,7 +54,7 @@ function open(server, route, { body, seconds, signal }) {
       method: data ? 'POST' : 'GET', lookup: lookUp, signal, timeout: seconds * 1000, agent: false,
       headers: { 'Content-Type': 'application/json', ...(data ? { 'Content-Length': data.length } : {}), ...(server.key ? { Authorization: `Bearer ${server.key}` } : {}) },
     }, resolve);
-    request.on('timeout', () => request.destroy(off(WORDS.ETIMEDOUT)));
+    request.on('timeout', () => request.destroy(slow()));
     request.on('error', error => reject(lost(error)));
     request.end(data);
   });

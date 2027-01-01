@@ -8,14 +8,13 @@
  */
 import type { LibraryItem } from '../contracts';
 import { compareExactly } from '../core/characters';
+import { plainText as plain } from '../core/glossary-plain';
 import { changedAt, otherWords, placeWords, titleOfItem } from './items';
 
 interface Page { title: string; place: string; words: string; /** the text of a source's file, kept when only the item changes */ file: string; changed: number; }
 
-/** Without capitals, accents and wide letters. Letters that can be written in two ways, such as Korean ones, come out the same way. */
-export function plain(text: string): string {
-  return text.replace(/[\uFF00-\uFFEF\u3000]+/g, wide => wide.normalize('NFKC')).normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC').toLowerCase();
-}
+/** Without capitals, accents and wide letters: core/glossary-plain.ts has the one copy, because core/ cannot import from library/. */
+export { plain };
 
 export const wordsOf = (query: string): string[] => query.split(/\s+/).map(plain).filter(Boolean);
 

@@ -10,9 +10,13 @@
  */
 import type { PageCallInput, PageCallName, PageCallPin, PageCallValue, ScenarioPin, SwanTabId, TabPin } from './arena-calls';
 import type { PastAttempt, RunDetail } from './arena-types';
+import type { ChatState, Glance } from './arena-types';
+import type { PageReadInput, PageReadName, PageReadValue } from './arena-calls';
 import type { DocumentName, DocumentRead, SwanDocuments } from './documents';
+import type { KeptFormsValue, RunSteps } from './core';
 import type { AnswerPart, ClaudeState, ModelQuestion, ModelServer, NetworkComputer, OpenCodeState, ServerState } from './models';
 import type { Answer, Done, IsoDate, Unsubscribe } from './result';
+import type { ExploredNote, ExploredPage, WorldSpot } from './documents';
 
 // ── layout ──
 
@@ -83,11 +87,23 @@ export interface PageStep { tabId: SwanTabId; call: string; text: string; }
 export interface PageBridge {
   /** Joins the Swan tab to a Chrome tab: one that shows this challenge and belongs to no other Swan tab, else a new one.
    *  Null opens the Arena's front page. Again with the same tab goes to that challenge; a Chrome tab that is not ours stays
-   *  where it is, and the Swan tab gets another one. Eight tabs at most.
+   *  where it is, and the Swan tab gets another one. There can be as many tabs as you like.
    *  When our page asks whether to leave it, it stays and the code is `unsaved`. Ask the operator, then call with `leave` true. */
   open(request: { tabId: SwanTabId; slug: string | null; leave?: boolean }): Promise<Answer<PageState>>;
   /** Lets go of the tab. Closes the Chrome tab only when it is ours. */
   close(request: { tabId: SwanTabId }): Promise<Answer<{ closed: boolean }>>;
+  /** Added 31-Dec-2026. There is no limit on tabs any more (docs/31-Dec-2026-mac-parity-plan.md, decision 3).
+   *  Lets go of the page of a tab that was left behind, so that Chrome gives its memory back; the Swan tab stays, and `open` brings
+   *  its page back. Main looks at the page first: one with a run, with text in its form, with a run that was not submitted, with a
+   *  question open, or in a chat that can go on (unless `leavingChat`) stays open, and `why` says which. `closed`: the Chrome tab
+   *  itself was closed; one that was only joined, and Chrome's last tab, never are. */
+  rest(request: { tabId: SwanTabId; leavingChat?: boolean }): Promise<Answer<{ rested: boolean; closed: boolean; why?: string }>>;
+  /** Added 31-Dec-2026. How every tab is doing whose page shows a challenge, with one question to Chrome for all of them. A page that
+   *  is loading or does not answer is left out. `slug` and `load` say which page was looked at. `busy` when a chat has Chrome. */
+  glances(): Promise<Answer<{ tabId: SwanTabId; slug: string; load: number; glance: Glance }[]>>;
+  /** Added 31-Dec-2026. What only reads from the Arena and belongs to no tab (PageReads in arena-calls.ts), through any open page of the
+   *  Arena. It runs beside the layout's own work and changes no page. */
+  read<Name extends PageReadName>(name: Name, input: PageReadInput<Name>): Promise<Answer<PageReadValue<Name>>>;
   /** `leave` and `unsaved` as in open. */
   reload(pin: TabPin, leave?: boolean): Promise<Answer<PageState>>;
   states(): Promise<Answer<PageState[]>>;
@@ -154,15 +170,23 @@ export interface SendRequest {
   site: string | null;
   /** PageState.load when the form was read. */
   load: number;
+  /** Added 31-Dec-2026. Glance.chat as the app saw it: the page then has to be in that same chat, and as far as it was. Leave it
+   *  out, or give null, where the page is no chat. */
+  chat?: Pick<ChatState, 'id' | 'begun'> | null;
+  /** Added 31-Dec-2026. The asker knows the answer `missed`. Without it a click that certainly missed is answered as `unclear`. */
+  knowsMissed?: boolean;
 }
 /**
  * After the one real click.
  *   sent     the page shows a run, or the form made way for the attempt
+ *   missed   (added 31-Dec-2026, only with `knowsMissed`) it is certain that no click got through to Send, so nothing was sent.
+ *            The whole send, with all its checks, may be done once more under a new sendId, and only once.
  *   unclear  Send was pressed once and the page does not show a run. It may have gone in: say so and point to Attempts.
  * A Problem always means that Send was not pressed. Anything that goes wrong after the press is `unclear`, never a Problem.
  */
 export type SendResult =
   | { result: 'sent'; at: IsoDate; cost: number | null }
+  | { result: 'missed'; at: IsoDate; cost: number | null; /** always "" */ said: string }
   | { result: 'unclear'; at: IsoDate; cost: number | null; /** the page's own words, or "" */ said: string };
 export interface SendBridge {
   /** The only way to press Send, for the picture too. Called from one place, the Send button's own click handler. */
@@ -225,7 +249,7 @@ export interface PicturesBridge {
 
 // ── compare ──
 
-export interface CompareSide { attempt: PastAttempt; detail: RunDetail; }
+export interface CompareSide { attempt: PastAttempt; detail: RunDetail; /** What the agent did, or why that is not known (31-Dec-2026). */ steps?: RunSteps; noSteps?: string; }
 /** What the Compare window shows. Both attempts are given whole, so that window reads nothing itself. `first` is the older one. */
 export type CompareContent = { state: 'working' } | { state: 'pair'; first: CompareSide; second: CompareSide } | { state: 'failed'; sentence: string };
 export interface CompareBridge {
@@ -246,6 +270,125 @@ export interface CompareWindowApi {
   showInFolder(path: string): Promise<Answer<Done>>;
 }
 
+// ── kept forms and steps (added 31-Dec-2026 by Claude Mythos 5.2) ──
+
+/**
+ * What is kept of each Arena tab's form, in data/swan/forms: one file for each tab, so that writing one never touches another's.
+ * Built in electron/swan/forms.cjs after the Mac's FormStore. What is kept and when is core/kept-forms.ts; the client's side is
+ * arena/kept-forms.store.ts, and nothing else calls these.
+ */
+export interface FormsBridge {
+  /** `kept` is null when there is no file. It is null too when `unreadable` is true: there is a file, and it could not be read or
+   *  is no JSON of this kind. That file stays where it is until the next write. Whether the shape is right is for KeptForms.read. */
+  read(tab: SwanTabId): Promise<Answer<{ kept: KeptFormsValue | null; unreadable: boolean }>>;
+  /** Whole, to a temporary file, then renamed. The writes of one tab run in the order asked. null means that nothing is left to keep,
+   *  and the file goes. `settingAside` is for a file that could not be read: it is renamed first, to
+   *  "unreadable-{unix seconds}-{first 8 of the tab}.json", which is given back as `aside`, and it is never written over. */
+  write(tab: SwanTabId, value: KeptFormsValue | null, settingAside?: boolean): Promise<Answer<{ aside: string | null }>>;
+  /** The tabs that something is kept of, for when the list of tabs itself is lost. */
+  tabs(): Promise<Answer<{ tabs: SwanTabId[] }>>;
+}
+
+/**
+ * The steps of each attempt whose result was opened, in data/swan/steps: one file for each run, by the attempt's id. Built in
+ * electron/swan/steps.cjs after the Mac's StepStore. The client's side is steps/steps.store.ts, and nothing else calls these.
+ * An id that is not 1 to 120 letters, digits, hyphens and underscores gets no file.
+ */
+export interface StepsBridge {
+  /** null when nothing is kept, and also for a file that cannot be read: the Arena still has the same steps. */
+  kept(request: { id: string }): Promise<Answer<{ steps: RunSteps | null }>>;
+  /** Whole, to a temporary file, then renamed. `kept` is false for an id that gets no file. */
+  keep(request: { id: string; steps: RunSteps }): Promise<Answer<{ kept: boolean }>>;
+  /** For every run kept here, by its id, a short text that changes when its steps do: "kept {when written} {size}". Opens no file. */
+  stamps(): Promise<Answer<{ stamps: Record<string, string> }>>;
+  /** The tools called in those of these runs that are kept here, by id and in the order called, with the names as the Arena has
+   *  them. A kept run without a tool has an empty list; one that is not kept is left out. */
+  tools(request: { ids: string[] }): Promise<Answer<{ tools: Record<string, string[]> }>>;
+}
+
+// ── assistant ──
+
+/** One use of a tool by an assistant such as Claude Code, as electron/swan/assistant.cjs hands it to the window. `title` is what
+ *  the list of calls names the tool; `arguments` stay as they came, and the tool itself reads them (assistant/tool-call.ts);
+ *  `by` is the assistant's name, or null when it gave none. */
+export interface ToolCall { id: string; tool: string; title: string; arguments: Record<string, unknown>; by: string | null; }
+/** What a tool gave back: text for the assistant, or a sentence about what went wrong. */
+export interface ToolAnswer { text: string; failed: boolean; }
+/** The line from an assistant to the open app. Implemented by electron/swan/assistant.cjs; only assistant/desk.store.ts uses it. */
+export interface AssistantBridge {
+  /** Opens the private line for assistants, or closes it. A problem when it cannot be opened, as while another copy of the app has it. */
+  setOn(on: boolean): Promise<Answer<{ on: boolean }>>;
+  /** The answer to the call with this id. */
+  answer(id: string, answer: ToolAnswer): Promise<Answer<Done>>;
+  onCall(listener: (call: ToolCall) => void): Unsubscribe;
+}
+
+// ── world (added 31-Dec-2026 by Claude Mythos 5.2, after the Mac's WorldCopy, WorldSite, WorldWalk and ExploreModel) ──
+
+/** How a live copy of a scenario's world is. `opening` comes with what is happening now. `over`: there was a copy, and it has run
+ *  out. `failed` comes with the reason, which is often the Arena's own. */
+export type WorldCopyState = { kind: 'opening'; step: string } | { kind: 'open' } | { kind: 'over' } | { kind: 'failed'; reason: string };
+/** Reading every page: the site it is at, all the sites it reads one after the other, how many pages of this site it has so far,
+ *  and how many the sites before it gave. */
+export interface WorldReading { site: string; all: string[]; count: number; before: number; }
+/**
+ * One live copy, as the main process has it. Its id is "{slug}|{scenario}" of `spot` (spotId in core/explored.ts).
+ * `names`: its sites, once it is open. `said`: the Arena's own words about the copy, without any address. `reading`: null while
+ * nothing reads every page. `told`: the last thing that happened in it, such as what came of a reading, or null.
+ */
+export interface WorldCopy { spot: WorldSpot; state: WorldCopyState; names: string[]; said: string; began: IsoDate; reading: WorldReading | null; told: string | null; }
+/** `ref`: "L1", "L2" and so on, as it stands behind the link in the text. `path`: where it goes, without the copy's token. */
+export interface WorldLink { ref: string; label: string; path: string; }
+/** `ref`: "B1" and so on. `isPlace` is true for one that seems to lead somewhere, such as a tab or a channel in the side bar. */
+export interface WorldControl { ref: string; label: string; isPlace: boolean; }
+/** A page of a site, as text. Whatever posts, sends, saves, deletes or votes has no number and is named as a button that is left alone. */
+export interface WorldPage { site: string; title: string; path: string; text: string; links: WorldLink[]; controls: WorldControl[]; }
+/** Who reads. Each has pages of their own, so an assistant never moves the page the operator is looking at. */
+export type WorldReader = 'you' | 'assistant';
+/** Something that was found in a copy and is to be kept in explored.json: a note, or the pages of one site. `sites` and `mark`
+ *  are the world's, by which the store knows which scenarios share it. `isWhole` is false for a reading that ended early. */
+export type WorldFound = { id: string; spot: WorldSpot; sites: string[]; mark: string[] }
+  & ({ note: Pick<ExploredNote, 'by' | 'site' | 'path' | 'text'>; pages?: undefined } | { pages: ExploredPage[]; isWhole: boolean; note?: undefined });
+
+/**
+ * Looking around in the scenarios' made-up worlds. A copy has an Arena page of its own in the shared Chrome, which is none of the
+ * operator's tabs; its sites open in pages of the app. Nothing here types, posts, sends or deletes in a world. At most three copies
+ * at a time, and one for each scenario. `spot` in a request is the copy's id. Built in electron/swan/world.cjs; the client's side
+ * is explore/explore.store.ts, and nothing else calls these.
+ */
+export interface WorldBridge {
+  /** The scenario's copy: the one there is while it lives, or a new one, which answers at once as `opening`. When three are open,
+   *  one that no window shows and nobody used for two minutes makes room; else the problem names the three. */
+  open(spot: WorldSpot): Promise<Answer<WorldCopy>>;
+  /** Ends a copy: the Arena's window for it is closed, and every page of it. */
+  close(request: { spot: string }): Promise<Answer<Done>>;
+  states(): Promise<Answer<WorldCopy[]>>;
+  /** A page of a site: the one that is showing, or another by its `path`. `site` is its name or the start of it, and may be left
+   *  out when there is only one. `withNumbers` false leaves [L1] and [B1] out of the text. */
+  read(request: { spot: string; site?: string; path?: string; reader?: WorldReader; withNumbers?: boolean }): Promise<Answer<WorldPage>>;
+  /** Follows a link or presses a control by its number from the last reading of the same reader, and reads what is there then. */
+  press(request: { spot: string; site?: string; ref: string; reader?: WorldReader }): Promise<Answer<WorldPage>>;
+  /** The world's sites and what it is told by, worked out once. `mark` is empty when its pages could not be read. */
+  mark(request: { spot: string }): Promise<Answer<{ sites: string[]; mark: string[] }>>;
+  /** The text of the page the operator has open at this site, as a note by "You". It comes through onFound; `told` says how it went. */
+  saveSeen(request: { spot: string; site?: string }): Promise<Answer<Done>>;
+  /** Reads these sites one after the other, or all of them, up to 40 pages each and each page once. Answers at once; `reading`
+   *  says how far it is, each site's pages come through onFound, and `told` says what came of it. Does nothing while one is going. */
+  readAll(request: { spot: string; sites?: string[] }): Promise<Answer<Done>>;
+  /** What was read so far is kept. */
+  stopReading(request: { spot: string }): Promise<Answer<Done>>;
+  /** What came of the last reading of a site, given once and then null. For an assistant that asked for it. */
+  takeOutcome(request: { spot: string; site: string }): Promise<Answer<{ told: string | null }>>;
+  /** What was found and is not known to be kept yet. The store asks once, when it starts. */
+  waiting(): Promise<Answer<WorldFound[]>>;
+  /** The store's word on one of them: kept, or with `problem` why not. */
+  kept(request: { id: string; problem?: string }): Promise<Answer<Done>>;
+  onState(listener: (copy: WorldCopy) => void): Unsubscribe;
+  /** The copy with this id is closed and forgotten. */
+  onGone(listener: (gone: { spot: string }) => void): Unsubscribe;
+  onFound(listener: (found: WorldFound) => void): Unsubscribe;
+}
+
 // ── closing ──
 
 export interface ClosingBridge {
@@ -259,6 +402,12 @@ export interface MrGooseSwanApi {
   layout: LayoutBridge; documents: DocumentsBridge; files: FilesBridge; page: PageBridge;
   picture: PictureBridge; input: InputBridge; send: SendBridge;
   models: ModelsBridge; pictures: PicturesBridge; compare: CompareBridge; closing: ClosingBridge;
+  /** Added 31-Dec-2026: the line from an assistant to the desk that answers. */
+  assistant: AssistantBridge;
+  /** Added 31-Dec-2026: the files of kept forms and of steps. */
+  forms: FormsBridge; steps: StepsBridge;
+  /** Added 31-Dec-2026: looking around in a scenario's world. */
+  world: WorldBridge;
 }
 
 declare global {

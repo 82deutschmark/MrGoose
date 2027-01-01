@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; a server that left the list counts as not reached, by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: Which model servers the Swan layout may speak to: this computer's LM Studio, those the operator added and those found
  *          on the own Tailscale network. Checks and tidies addresses, and keeps the list with the encrypted keys in
  *          {data}/swan/model-servers.json. Only private addresses are taken. Ported from ServerList.swift and the address
@@ -11,6 +11,7 @@
  */
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { because } = require('./model-cause.cjs');
 const { fail } = require('./problem.cjs');
 const { writeWhole, Lines } = require('./whole-file.cjs');
 
@@ -106,7 +107,7 @@ class ServerList {
   /** The server with its key, for a request. `locked`: a key is saved and could not be read. */
   async forRequest(url) {
     const server = (await this.all()).find(one => one.url === url);
-    if (!server || !isPrivate(server.url)) throw fail("That model's server is no longer in your list. Look under Models.");
+    if (!server || !isPrivate(server.url)) throw because('unreached', fail("That model's server is no longer in your list. Look under Models."));
     if (!server.hasKey) return { ...server, key: null, locked: false };
     const key = this.#opened.get(url) ?? await this.#open(this.#content.keys[url]);
     if (key) this.#opened.set(url, key);

@@ -3,7 +3,8 @@
  * Date: 27-Dec-2026
  * PURPOSE: The files of the Library's sources: a copy of each under data/swan/sources, and its text. The text of a PDF is taken
  *          out once and kept in sources/text; it is made again whenever it is missing. A deleted file goes to data/swan/removed,
- *          so Undo can bring it back. Ported from Swan Singer's LibraryStore.swift.
+ *          so Undo can bring it back. Ported from Swan Singer's LibraryStore.swift. ResearchNotes reads a note's text with the
+ *          same Read (31-Dec-2026), as on the Mac.
  * SRP/DRY check: Pass - PDFs are read by SourceEndpoints.ExtractPdfIsolated, in a process of its own. The standard layout keeps
  *          its documents in the database, with other limits and kinds. Which sources there are is the client's library document.
  */
@@ -22,7 +23,7 @@ public sealed class SwanSources(SwanFolder folder)
     const long MostBytes = 200_000_000;
     static readonly Lock Naming = new();   // finding a free name and taking it go together
 
-    sealed record FileText(string Text, int? Pages);
+    internal sealed record FileText(string Text, int? Pages);
 
     /// Looks at all of them before the first is copied, so a refusal leaves nothing behind.
     public List<ReadSource> Add(AddSourcesRequest request, CancellationToken stop)
@@ -119,7 +120,7 @@ public sealed class SwanSources(SwanFolder folder)
     // ── reading a file ──
 
     /// Null when it is neither a PDF that can be read nor text.
-    static FileText? Read(string place)
+    internal static FileText? Read(string place)
     {
         byte[] data;
         try { data = File.ReadAllBytes(place); }

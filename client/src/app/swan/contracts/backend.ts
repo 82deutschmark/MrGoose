@@ -9,6 +9,7 @@
 import type { ChallengeSlug, RunSummary } from './arena-types';
 import type { SiteFile } from './documents';
 import type { Answer } from './result';
+import type { IsoDate } from './result';
 
 // ── respelling ──
 
@@ -42,6 +43,20 @@ export interface ReadSiteRequest { /** from files.choose or files.dropped */ pat
 export interface ReadSiteResult { /** the file's or folder's name without its ending */ title: string; files: SiteFile[]; }
 export interface ReadSource { file: string; title: string; pages?: number; length: number; /** the file was kept, and its text could not be read */ warning?: string; }
 
+// ── research notes, read where they stand (added 31-Dec-2026 by Claude Mythos 5.2) ──
+
+/** A file of the research folder that may be a note. `id`: where it stands on this computer, which is the note's id. `path`: from the
+ *  chosen folder, with "/" between its parts. `changed`: when the file was last changed. `tooLarge`: over 5 MB, or 100 MB for a PDF,
+ *  so it is not read. `kept`: its text was read from the file as it is now, so it can be had without reading the file again. */
+export interface NoteFile { id: string; path: string; changed: IsoDate; bytes: number; tooLarge: boolean; kept: boolean; }
+/** `folder`: the chosen folder as the ids have it. `closed`: paths of folders, and of links whose target is not there, that could not
+ *  be opened; "" stands for one whose place is not known. What stands in them is not gone. */
+export interface NoteFiles { folder: string; files: NoteFile[]; closed: string[]; }
+/** `text` is null when the file could not be opened or is no text. `title`: the first heading of a Markdown file, else the file's name. */
+export interface NoteText { text: string | null; title: string; }
+/** A note that a search found, and the words around the first hit. */
+export interface NoteHit { id: string; glimpse: string; }
+
 // ── the table ──
 
 /** `path`: the {names} in the address, as plain text; the client encodes them. */
@@ -73,6 +88,20 @@ export interface SwanEndpoints {
   /** Moves it to data/swan/removed, so Undo can bring it back with restore. */
   'DELETE /api/swan/sources/{file}': Endpoint<{ file: string }, null, { removed: string }>;
   'POST /api/swan/sources/{file}/restore': Endpoint<{ file: string }, null, { file: string }>;
+
+  /** Every Markdown, text and PDF file of the folder, by path. Hidden entries and folders that programs fill by themselves are left
+   *  out, links are followed. `leavingOut`: folders or files, as full paths or as paths in the folder, in any capitals. Refused when
+   *  the folder cannot be opened; then its notes are to be left as they are. Nothing in the folder is ever changed. */
+  'POST /api/swan/notes/files': Endpoint<null, { folder: string; leavingOut: string[] }, NoteFiles>;
+  /** The text of one note, by its path in the folder. Read from the file, or from the kept copy when the file did not change since.
+   *  Refused for a file that is too large or no Markdown, text or PDF file. */
+  'POST /api/swan/notes/text': Endpoint<null, { folder: string; path: string }, NoteText>;
+  /** Takes notes out of what is kept for searching: `all` of them, those that do not stand in the folder `outside`, and those with
+   *  these `ids`. The files are not touched. `gone`: how many were there. */
+  'POST /api/swan/notes/forget': Endpoint<null, { ids?: string[]; outside?: string; all?: boolean }, { gone: number }>;
+  /** The notes with every one of these words, or with words that begin like them, best first: the title counts most, then the path.
+   *  `most`: 200 when left out, 5,000 at most. Only notes whose text was read are found. */
+  'POST /api/swan/notes/search': Endpoint<null, { query: string; most?: number }, { hits: NoteHit[] }>;
 }
 export type EndpointName = keyof SwanEndpoints;
 

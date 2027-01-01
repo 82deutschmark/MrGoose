@@ -2,7 +2,8 @@
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
  * PURPOSE: The Swan layout's own files under data/swan: sources with their text, files of sites by fingerprint (blobs) and
- *          removed sources. Electron names the folder in MRGOOSE_SWAN_DIR. Used by SiteFiles and SwanSources.
+ *          removed sources, and where the research notes' cache lies (31-Dec-2026). Electron names the folder in
+ *          MRGOOSE_SWAN_DIR. Used by SiteFiles, SwanSources and SwanNotesEndpoints.
  * SRP/DRY check: Pass - places and names only. The JSON documents in the same folder belong to electron/swan/documents.cjs.
  */
 using System.Security.Cryptography;
@@ -15,6 +16,7 @@ public sealed class SwanFolder(string root)
     public string SourceTexts => Path.Combine(Sources, "text");
     public string Removed => Path.Combine(root, "removed");
     string Blobs => Path.Combine(root, "blobs");
+    public string NotesCache => Path.Combine(root, "notes-cache.db");
 
     public static SwanFolder From(IConfiguration settings) =>
         settings["MRGOOSE_SWAN_DIR"] is { Length: > 0 } folder && Path.IsPathFullyQualified(folder)

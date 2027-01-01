@@ -13,6 +13,8 @@ export interface MarkerLook {
   said: string[];
   /** What to write instead of what. */
   mends: [from: string, to: string][];
+  /** Everything that looks like a marker and is none, once each, with the real one that was probably meant. */
+  wrong: { wrote: string; meant: string | null }[];
 }
 
 /** Letters, digits, "_", "." and "-", and everything outside ASCII. */
@@ -84,7 +86,8 @@ export class MarkerCheck {
   /** `allowed` is text in which a rule may name further markers. One pass over the text, because texts can be long. */
   look(text: string, allowed: string): MarkerLook {
     const said: string[] = [], mends: [string, string][] = [], seen = new Set<string>();
-    if (!/[{}]/.test(text)) return { said, mends };
+    const wrong: { wrote: string; meant: string | null }[] = [];
+    if (!/[{}]/.test(text)) return { said, mends, wrong };
     let at = 0, depth = 0, unknown = 0, unclosed = false, unopened = false;
 
     const nextBrace = (from: number) => {
@@ -100,6 +103,7 @@ export class MarkerCheck {
       seen.add(wrote);
       said.push(`${wrote} ${why} ${real}.`);
       mends.push([wrote, real]);
+      wrong.push({ wrote, meant: real });
     };
 
     for (let start = nextBrace(at); start < text.length; start = nextBrace(at)) {
@@ -132,6 +136,7 @@ export class MarkerCheck {
         const isPlain = before !== DOLLAR && inner.length <= 40 && Array.from(inner).every(sign => sign === ' ' || isNameSign(sign.charCodeAt(0)));
         if (!real && !isPlain) continue;
         seen.add(marker);
+        wrong.push({ wrote: marker, meant: real });
         if (++unknown > 5) continue;
         said.push(`${marker} is not a marker of this scenario, so it stays as it is.${real ? ` Did you mean ${real}?` : ''}`);
         if (real) mends.push([marker, real]);
@@ -165,6 +170,6 @@ export class MarkerCheck {
     // Code can open and close braces in pairs, so only what does not add up is worth a word.
     if (unclosed && depth > 0) said.push(`has {{ that is never closed. A marker looks like ${example}.`);
     if (unopened) said.push(`has }} without {{ before it. A marker looks like ${example}.`);
-    return { said, mends };
+    return { said, mends, wrong };
   }
 }

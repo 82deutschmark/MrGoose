@@ -1,30 +1,47 @@
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; finding (Ctrl+F) and a few words changed in place (put) by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: The one text box for text that has to be exact: no spelling, no corrections, a history of its own, places with a
  *          colour behind them, and the places the operator picks. It is a real textarea, so typing, Undo, the clipboard and the
  *          right-click menu of electron/edit-menu.cjs work. The element around it scrolls, and a layer behind it holds the
  *          same text in the same font for the colours and for measuring. A read-only text that is a drawn code is drawn.
  *          Line endings: a textarea holds "\n" only, so the app's own text is left alone until the operator types. After
  *          that its carriage returns are gone.
+ *          Finding: Ctrl+F in a box opens its own find bar, also in a read-only one. Every place with the words gets a colour,
+ *          the lit one is selected and brought into view, Ctrl+G and F3 go on and with Shift back, Escape closes. The words
+ *          looked for last are offered in every box.
+ *          Whoever draws something around a box can change a few words in it with put(), as if they had been typed.
  *          Size and space are set from outside with --swan-box-size (13px) and --swan-box-pad (8px above and below).
- * SRP/DRY check: Pass - ExactTextView.swift. Counting is text-places.ts, putting text in is typing.ts, codes are block-code.
+ * SRP/DRY check: Pass - ExactTextView.swift. Counting and finding are text-places.ts, putting text in is typing.ts, codes are
+ *          block-code, the bar is find-bar.component.ts.
  */
-import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { Subject } from 'rxjs';
 import type { TextPick, TextPlace, TextTint } from '../contracts';
 import { BlockCodeComponent } from './block-code.component';
 import { isBlockCode } from './block-shapes';
-import { asShown, placeInModel, tintPieces, toShown } from './text-places';
+import { FindBarComponent, findKeyOf } from './find-bar.component';
+import { asShown, editsAsShown, findPlaces, movedBy, placeFrom, placeInModel, tintPieces, toModel, toShown, type TextEdit } from './text-places';
 import { focusNext, replaceAll, typeInto } from './typing';
 
 /** How far beside a line a click still counts as on it. */
 const NEAR = 4;
+/** Behind every place that was found, and behind the lit one. */
+const FOUND = 'color-mix(in srgb, var(--swan-pending) 26%, transparent)';
+const FOUND_LIT = 'color-mix(in srgb, var(--swan-lit) 48%, transparent)';
+/** With more places than this only the lit one gets a colour: the count still says how many there are. */
+const MOST_COLOURED = 2000;
+/** Room kept above and below a found place when it is brought into view, so the bar in the corner does not lie on it. */
+const ABOVE_FOUND = 44, BELOW_FOUND = 8;
+/** A box lower than this has its bar underneath, and no room to give away. */
+const ROOMY = 120;
+/** The words looked for last, in whichever box: the next bar that opens begins with them, as the Mac's find bars share theirs. */
+let lastSought = '';
 
 @Component({
   selector: 'swan-exact-text',
-  imports: [BlockCodeComponent],
+  imports: [BlockCodeComponent, FindBarComponent],
   host: { '[class.fits]': 'tallest() !== undefined', '[style.max-height.px]': 'tallest() ?? null', '[class.plain]': "font() === 'plain'", '[class.code]': 'isCode()' },
   template: `
     @if (isCode()) {
@@ -35,6 +52,10 @@ const NEAR = 4;
         [class.picking]="picking()" [placeholder]="placeholder()" [attr.aria-label]="boxName()" [attr.data-swan-box]="boxName()"
         (input)="typed($event)" (keydown)="keyed($event)" (pointerdown)="pressed($event)" (select)="selected()"
         (compositionstart)="composing = true" (compositionend)="composed()" (paste)="pasted($event)" (dragover)="over($event)" (drop)="dropped($event)"></textarea>
+      @if (finding()) {
+        <swan-find-bar [anchor]="host" [boxName]="boxName()" [words]="sought()" [found]="hits().length" [lit]="litAt()"
+          (wordsChange)="seek($event)" (step)="stepTo($event)" (closed)="closeFind()" />
+      }
     }
   `,
   styles: `
@@ -77,13 +98,31 @@ export class ExactTextComponent {
   readonly pictures = outputFromObservable(this.pictureDrops);
   readonly files = outputFromObservable(this.fileDrops);
 
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
   private readonly layer = viewChild<ElementRef<HTMLElement>>('layer');
   protected readonly isCode = computed(() => !this.editable() && isBlockCode(this.text()));
   protected readonly direction = computed(() => (this.rightToLeft() ? 'rtl' : 'auto'));
-  protected readonly pieces = computed(() => (this.tints()?.length ? tintPieces(this.text(), this.tints()!) : []));
+  /** The find bar is open over this box. */
+  protected readonly finding = signal(false);
+  /** The words looked for. */
+  protected readonly sought = signal('');
+  protected readonly hits = computed(() => (this.finding() ? findPlaces(this.text(), this.sought()) : []));
+  private readonly hitAt = signal(0);
+  /** Which place is lit, or -1. The text can change under the open bar, so the number is held to what is there now. */
+  protected readonly litAt = computed(() => Math.min(this.hitAt(), this.hits().length - 1));
+  private readonly foundTints = computed<TextTint[]>(() => {
+    const hits = this.hits(), lit = hits[this.litAt()];
+    if (!lit) return [];
+    return [...(hits.length > MOST_COLOURED ? [] : hits.map(hit => ({ ...hit, colour: FOUND }))), { ...lit, colour: FOUND_LIT }];
+  });
+  private readonly bar = viewChild(FindBarComponent);
+  /** The screen's own tints, and over them what was found. */
+  protected readonly pieces = computed(() => {
+    const tints = [...this.tints() ?? [], ...this.foundTints()];
+    return tints.length ? tintPieces(this.text(), tints) : [];
+  });
   /** What is selected here is what is lit, so it has that colour. */
   protected readonly picking = computed(() => this.editable() && this.tints() !== undefined);
   protected composing = false;
@@ -149,6 +188,37 @@ export class ExactTextComponent {
     this.scrollTo(start, asShown(text));
   }
 
+  /**
+   * Puts other words in some places of the text, as if they had been typed: the cursor stays where it was, Undo takes all of it
+   * back in one step, and the box hands the new text on once, as it does for typing. Places count in the app's text, as they do
+   * everywhere here. False when the box did not take it: it is read-only or not on the screen, a letter is half typed, it does not
+   * show the app's text at this moment, or the places lie outside the text or over each other. Reach.put in ExactTextView.swift.
+   */
+  put(edits: readonly TextEdit[]): boolean {
+    const box = this.box()?.nativeElement, text = this.text();
+    if (!box || !this.editable() || this.composing || box.value !== asShown(text) || !this.host.getClientRects().length) return false;
+    const shown = editsAsShown(text, edits);
+    if (!shown?.length) return false;
+    // One piece of typing from the first place to the end of the last, so that the box's own Undo takes it back in one step.
+    const from = shown[0].start;
+    let typed = '', upTo = from;
+    for (const edit of shown) {
+      typed += box.value.slice(upTo, edit.start) + edit.text;
+      upTo = edit.start + edit.length;
+    }
+    if (typed === box.value.slice(from, upTo)) return true;   // these words stand there already
+    const { selectionStart, selectionEnd } = box, scrolled = this.host.scrollTop;
+    // Typing goes to whoever has the keyboard, so the box must really have it before anything is typed.
+    box.focus({ preventScroll: true });
+    if (document.activeElement !== box) return false;
+    box.setSelectionRange(from, upTo);
+    typeInto(box, typed);
+    const start = movedBy(selectionStart, shown);
+    box.setSelectionRange(start, Math.max(start, movedBy(selectionEnd, shown)));
+    this.host.scrollTop = scrolled;
+    return true;
+  }
+
   private scrollTo(offset: number, shown: string): void {
     if (offset === 0) { this.host.scrollTop = 0; return; }
     const top = this.measured(shown, node => {
@@ -176,6 +246,74 @@ export class ExactTextComponent {
     }
   }
 
+  // ── Finding ──
+
+  /** Ctrl+F. The bar opens with the words looked for last; when it is open already, the keyboard goes back to its field. */
+  private openFind(): void {
+    if (this.finding()) { this.bar()?.focus(); return; }
+    this.finding.set(true);
+    this.seek(lastSought);
+  }
+
+  /** Other words: the first place at the cursor or after it is lit, or the first of all when none comes after it. */
+  protected seek(words: string): void {
+    lastSought = words;
+    this.sought.set(words);
+    this.hitAt.set(Math.max(0, placeFrom(this.hits(), toModel(this.text(), this.box()?.nativeElement.selectionStart ?? 0))));
+    this.showHit();
+  }
+
+  /** To the next place or the one before, and round again at either end. */
+  protected stepTo(by: 1 | -1): void {
+    const count = this.hits().length;
+    if (!count) return;
+    this.hitAt.set((this.litAt() + by + count) % count);
+    this.showHit();
+  }
+
+  /** The keyboard goes back to the box, where the lit place is still selected. */
+  protected closeFind(): void {
+    this.finding.set(false);
+    this.focus();
+  }
+
+  /** Selects the lit place, as any find does, so typing replaces it and closing the bar leaves it selected, and brings it into view. */
+  private showHit(): void {
+    const box = this.box()?.nativeElement, hit = this.hits()[this.litAt()];
+    if (!box || !hit) return;
+    const text = this.text(), start = toShown(text, hit.start);
+    box.setSelectionRange(start, toShown(text, hit.start + hit.length));
+    this.reveal(start, asShown(text));
+  }
+
+  /** Scrolls the box, and whatever it stands in, as little as it takes for a place to be in view and clear of the find bar. */
+  private reveal(offset: number, shown: string): void {
+    const above = this.host.clientHeight >= ROOMY ? ABOVE_FOUND : BELOW_FOUND;
+    this.measured(shown, node => {
+      // A letter without a width at that place, because only an element can be asked to come into view.
+      const mark = document.createElement('span');
+      mark.textContent = '\u200B';
+      mark.style.scrollMargin = `${above}px 0 ${BELOW_FOUND}px`;
+      node.parentNode?.insertBefore(mark, node.splitText(offset));
+      mark.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }
+
+  /** The keys of finding, for the box that has the keyboard. True when the press was one of them. */
+  private findKeyed(event: KeyboardEvent): boolean {
+    const key = findKeyOf(event);
+    // Escape means something here only while the bar is open.
+    if (!key || key === 'close' && !this.finding()) return false;
+    // Nothing around the box may take the press for its own as well.
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === 'close') this.closeFind();
+    // Going on without a bar opens it, at the first place from the cursor.
+    else if (key === 'open' || !this.finding()) this.openFind();
+    else this.stepTo(key === 'next' ? 1 : -1);
+    return true;
+  }
+
   // ── The operator's hand ──
 
   protected typed(event: Event): void {
@@ -197,6 +335,7 @@ export class ExactTextComponent {
 
   protected keyed(event: KeyboardEvent): void {
     this.undoing = false;
+    if (this.findKeyed(event)) return;
     if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || !this.singleLine()) return;
     const box = this.box()!.nativeElement;
     if (event.altKey) {

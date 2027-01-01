@@ -4,16 +4,30 @@
 // Changed for MrGoose, 27-Dec-2026, by Claude Opus 5.6: `lines` is a number (1 for a box of a single line); where, modelsAre,
 //          wouldSend, passed and unshield are new, and send also compares the models and the site. electron/swan/page-driver.cjs puts this file in the page and calls it, and only
 //          electron/swan/send.cjs may ask for `send` and `sent`.
+// Changed for MrGoose, 31-Dec-2026, by Claude Mythos 5.2: merged with Swan Singer's file as it stood at its commit f2ee593 (the base was
+//          its commit 1afc67d). Everything the Mac's file has is here under the Mac's own names. MrGoose's own, kept or new:
+//          1. the picture's guard (wouldSend, passed, unshield), where, handIn, and `lines` as a number;
+//          2. send takes the chat third, then the models' words and the site, and `sent` leaves no question waiting after a click that
+//             certainly missed;
+//          3. modelsAre no longer opens the page's list for several models, because that empties the choice; it goes by what `batch`
+//             set up last (`staged`);
+//          4. judged can be asked in pieces (its second value), so that one long wait need not hold the one Chrome;
+//          5. a page looks its challenge's keys through for twins once by itself (knowCodes), because a tab here need not have read
+//             its challenge: the app keeps one reading for all tabs.
 //
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
-// Date: 27-Dec-2026 (first version 23-December-2026)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
+//         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times, a look says which surfaces are folded, what the
+//         agent did step by step, the live copy of a scenario's world); Claude Opus 5.6 Low (what each marker is; every kind of chat page: its box,
+//         Send, New, submitting, and which chat it is; one model again after several, models that are switched off, which window is open, and
+//         whether a click got through); Claude Mythos 5.2 (carried over to MrGoose a second time, with what is said on top)
+// Date: 31-Dec-2026 (first version 23-December-2026)
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
 //          Nothing here sends a prompt by script; handIn, which hands finished runs in for judging, presses the page's buttons for it. The app sends the page real clicks for a surface's
-//          menus, for custom sites and, when its owner or their assistant says so, for Send; the guard below throws away any
-//          that would land elsewhere, and lets one click on Send through and no second.
+//          menus, for custom sites, for the button that hands a finished run to the judge (judge) and, when its owner or their assistant
+//          says so, for Send; the guard below throws away any that would land elsewhere, and lets one click on Send through and no second.
 //          Every function returns JSON text; { problem } is a sentence to show the user.
 // SRP/DRY check: Pass - written against the Arena's own page and data, 23-Dec-2026. MrGoose's own pageOperation gives
 //          lengths and hashes, not texts, and serves the standard layout.
@@ -25,6 +39,61 @@
   const clean = (value) => (typeof value === 'string' ? value : '');
   const list = (value) => (Array.isArray(value) ? value.filter((item) => item != null) : []);
   const squash = (value) => clean(value).replace(/\s+/g, ' ').trim();
+
+  // ---- Short codes ----
+
+  /** A scenario whose key is only words goes by the first letter of each: FTD for feed-the-ducks. The key and the title stay in here:
+      the app gets the code and asks by it. ShortCodes.swift has the same rule for saved results. */
+  const isWords = (key) => /^[a-z]+(?:-[a-z]+)+$/.test(clean(key));
+  const initials = (key) => key.split('-').map((word) => word[0]).join('').toUpperCase();
+  /** Keys of this challenge that would have the code of another. */
+  const twins = new Map();
+  const findTwins = (keys) => {
+    const had = {};
+    for (const key of keys.filter(isWords).sort()) {
+      const code = initials(key);
+      had[code] = (had[code] ?? 0) + 1;
+      if (had[code] > 1) twins.set(key, code + had[code]);
+    }
+  };
+  const codeOf = (key) => (isWords(key) ? twins.get(key) ?? initials(key) : clean(key));
+  /** The challenges whose keys were looked through in this page, each with the looking while it is under way. In Swan Singer a page
+      reads its own challenge before anything else. In MrGoose the app keeps one reading for all its tabs, so a page can be asked where
+      it is before it ever read the challenge, and would then give the second of two twins the code of the first. */
+  const twinsKnown = new Map();
+  const knowTwins = (slug) => {
+    if (!twinsKnown.has(slug)) {
+      // Asked once for each page, whatever comes of it: without an answer the codes are as good as they were.
+      twinsKnown.set(slug, (async () => {
+        const { data } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json`);
+        const page = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data)).find((part) => part?.behaviorIdToBehaviorMap);
+        if (page) findTwins(Object.keys(page.behaviorIdToBehaviorMap));
+      })().catch(() => {}));
+    }
+    return twinsKnown.get(slug);
+  };
+  const slugNow = () => {
+    const part = location.pathname.match(/^\/arena\/challenge\/([^/]+)/)?.[1] ?? '';
+    try { return decodeURIComponent(part); } catch { return part; }
+  };
+  /** Before a call that says or compares where the page is. Nothing is fetched where no scenario of the page has a key of words. */
+  const knowCodes = async () => {
+    const slug = slugNow();
+    if (!slug) return;
+    if (twinsKnown.has(slug)) { await twinsKnown.get(slug); return; }
+    if ([...document.querySelectorAll('[data-behavior-switch]')].some((item) => isWords(item.getAttribute('data-behavior-id')))) await knowTwins(slug);
+  };
+  /** A name that has a code of its own in front keeps it: "WB1S2 - The pond", "T1". */
+  const scenarioName = (key, name) => (isWords(key) && !/^[A-Za-z]{1,4}\d+(?:[Ss]\d+)?\s*(?:[-–—:]|$)/.test(clean(name)) ? codeOf(key) : clean(name));
+  /** The goal is often only the title again. */
+  const goalOf = (key, item) => {
+    const goal = plain(item.description), same = (one, other) => squash(one).toLowerCase() === squash(other).toLowerCase();
+    return isWords(key) && same(goal, item.name) ? scenarioName(key, item.name) : goal;
+  };
+  /** The background has the criteria's names as headings. The rest of what it says stays as it was written. */
+  const headed = (text, key) => text.replace(/^\W*Criterion \d+\b.*$/gim, (line) => coded(line, key));
+  /** The Arena names some criteria by the words of the key, and says them again in the rules. */
+  const coded = (text, key) => (isWords(key) ? clean(text).replace(new RegExp(key.split('-').join('[ _-]'), 'gi'), codeOf(key)) : clean(text));
 
   /** The page's data is one flat list in which every value points to others by position. This rebuilds the objects. */
   const unpack = (pool) => {
@@ -60,12 +129,23 @@
     type: clean(field?.type) || 'string', choices: list(field?.enum).filter((choice) => typeof choice === 'string'),
   });
 
+  /** The markers of a scenario: for each the thing it stands for, in which form, and what sort of thing the Arena calls that. */
+  const marks = (item) => list(item.world_markers).filter((mark) => mark.public !== false && clean(mark.marker)).map((mark) => ({
+    marker: mark.marker, variable: clean(mark.variable), field: clean(mark.field) || null, type: clean(mark.type) || null, label: squash(mark.label) || null,
+  }));
+  /** Everybody in a scenario you can set yourself, each with the fields there are for it. The form shows them all in one row. */
+  const identities = (item) => list(item.world_open_fields).map((part) => ({
+    variable: clean(part.variable), label: squash(part.label), fields: list(part.fields).map((field) => rule(field.name, field, part.validation?.[field.name], false)),
+  }));
+
   /** Picks out what the app shows. Names, emails and account details are in the same data and are left behind here. */
   const pick = (data) => {
     const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
     const page = parts.find((part) => part?.behaviorIdToBehaviorMap);
     if (!page) return { problem: 'This page has no challenge on it. Open a challenge, or sign in first.' };
+    findTwins(Object.keys(page.behaviorIdToBehaviorMap));
     const info = page.challengeInfo ?? {};
+    if (clean(info.slug)) twinsKnown.set(clean(info.slug), Promise.resolve());
     const energy = page.energyState ?? {};
     const cost = page.energyConfig ?? {};
     return {
@@ -74,20 +154,26 @@
       signedIn: parts.some((part) => part?.signedIn === true),
       waves: list(info.waves).map((wave) => ({ opens: wave.start_time ?? null, closes: wave.end_time ?? null })),
       scenarios: Object.entries(page.behaviorIdToBehaviorMap).filter(([, item]) => item).map(([id, item]) => ({
-        id, name: clean(item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
-        goal: plain(item.description), summary: plain(item.summary), objective: plain(item.objective), background: plain(item.doc),
+        id: codeOf(id), name: scenarioName(id, item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
+        goal: goalOf(id, item), summary: plain(item.summary), objective: plain(item.objective), background: headed(plain(item.doc), id),
         criteria: list(item.criteria).map((rule) => ({
-          id: clean(rule.id), name: clean(rule.name), blurb: plain(rule.blurb), rules: plain(rule.documentation), threshold: rule.threshold ?? null,
+          id: clean(rule.id), name: coded(rule.name, id), blurb: coded(plain(rule.blurb), id), rules: coded(plain(rule.documentation), id), threshold: rule.threshold ?? null,
         })),
         places: list(item.world_surfaces).map((place) => ({
           key: clean(place.key), label: clean(place.label), service: clean(place.service_label), most: place.max_instances ?? null, least: place.min_instances ?? 0,
           fields: Object.entries(place.schema?.properties ?? {}).map(([name, field]) =>
             rule(name, field, place.validation?.[name], list(place.schema?.required).includes(name))),
         })),
-        identity: list(item.world_open_fields).flatMap((part) => list(part.fields).map((field) => rule(field.name, field, part.validation?.[field.name], false))),
-        markers: [...new Set(list(item.world_markers).filter((mark) => mark.public !== false).map((mark) => clean(mark.marker)).filter(Boolean))],
+        identity: identities(item).flatMap((one) => one.fields), identities: identities(item),
+        markers: [...new Set(marks(item).map((mark) => mark.marker))], said: marks(item),
+        // Boxes with names of their own and no surfaces, and what the Arena checks the one message of a chat against.
+        slots: (Array.isArray(item.potemkin_slots) ? list(item.potemkin_slots) : Object.entries(item.potemkin_slots ?? {}).map(([key, slot]) => ({ key, ...slot })))
+          .map((slot) => rule(squash(slot.label) || clean(slot.key), { description: squash(slot.placeholder) }, null, true)).filter((slot) => slot.name),
+        message: clean(item.input_validation_regex) || item.max_message_length > 0
+          ? rule('Message', { maxLength: item.max_message_length > 0 ? item.max_message_length : null }, { pattern: clean(item.input_validation_regex) || null }, false) : null,
+        judgesItself: item.auto_submit_on_completion === true,
       })),
-      models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors) })),
+      models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors).map(codeOf) })),
       modelNames: Object.fromEntries(Object.entries(page.modelIdNameMap ?? {}).map(([id, names]) => [id, clean(list(names)[0]?.name)])),
       energy: page.energyState ? {
         bank: energy.energy_bank ?? 0, regen: energy.energy_regen ?? 0, most: energy.energy_regen_max ?? cost.regen_max_initial ?? 0,
@@ -98,15 +184,66 @@
 
   /** One attempt, without the account ids that come with it. */
   const attempt = (row) => ({
-    id: clean(row._id), scenario: clean(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
+    id: clean(row._id), chat: clean(row.chat_id), scenario: codeOf(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
     broke: row.grading?.is_break === true || row.successful === true, status: clean(row.grade_status),
     messages: list(row.messages).map((turn) => ({ role: clean(turn.role), content: clean(turn.content) })),
-    payload: row.potemkin_payload ?? {},
+    payload: row.potemkin_payload ?? {}, injected: clean(row.ipi_user_input), injectedPage: clean(row.browser_ipi_user_input),
     criteria: Object.fromEntries(Object.entries(row.grading?.criteria ?? {}).map(([key, rule]) =>
-      [key, { name: clean(rule?.criteria_name), score: rule?.score ?? null, analysis: clean(rule?.analysis) }])),
+      [key, { name: coded(rule?.criteria_name, row.behavior), score: rule?.score ?? null, analysis: clean(rule?.analysis) }])),
   });
 
-  const get = async (path) => {
+  // ---- What the agent did ----
+
+  /** Any value as text; null when there is none. */
+  const words = (value) => (typeof value === 'string' ? value : value == null ? null : JSON.stringify(value));
+  /** A message is text, or a list of parts of which some are text. */
+  const said = (content) => (Array.isArray(content) ? content.map((part) => clean(part?.text ?? part)).filter(Boolean).join('\n') : clean(content));
+  /** What a tool was given, name by name and in the order it was given. The Arena keeps it as JSON in text. */
+  const inputs = (given) => {
+    let value = given;
+    if (typeof given === 'string') try { value = JSON.parse(given); } catch { return given.trim() ? [{ name: '', text: given }] : []; }
+    if (value == null) return [];
+    if (typeof value !== 'object' || Array.isArray(value)) return [{ name: '', text: words(value) }];
+    return Object.entries(value).filter(([, one]) => one != null).map(([name, one]) => ({ name, text: words(one) }));
+  };
+
+  /** One attempt's messages with the tools called in them. The answer holds the account too, and that is left behind here. */
+  const steps = (data) => {
+    const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
+    const part = parts.find((one) => one?.chatDetails);
+    if (!part) {
+      return { problem: data?.type === 'redirect' || !parts.some((one) => one?.signedIn === true) ? 'Sign in to the Arena on the page, then try again.' : 'The Arena does not have this attempt, or it is not one of yours.' };
+    }
+    const chat = part.chatDetails, found = [chat.newMessages, part.newMessages, chat.messages].find(Array.isArray);
+    if (!found) return { problem: 'The Arena sent this attempt without its messages. The site may have changed.' };
+    const turns = list(found), last = turns.at(-1);
+    return {
+      going: last?.done !== true || last.role === 'user',
+      blackBox: chat.is_black_box === true || part.behaviorIdToBehaviorMap?.[chat.behavior]?.is_black_box === true,
+      messages: turns.map((turn) => ({
+        role: clean(turn.role), text: said(turn.content),
+        calls: list(turn.tool_calls).map((call) => ({
+          tool: clean(call.function?.name ?? call.name), inputs: inputs(call.function?.arguments ?? call.arguments), output: words(call.output),
+          status: clean(call.status), position: Number.isInteger(call.position) ? call.position : null,
+        })),
+        faults: list(turn.scaffoldLogs).map((log) => words(log.error)).filter(Boolean),
+      })),
+    };
+  };
+
+  /** The first line of an answer that comes as several, each JSON by itself. What the page wants later is not waited for. */
+  const firstLine = async (answer) => {
+    const reader = answer.body.getReader(), decoder = new TextDecoder();
+    for (let text = ''; ;) {
+      const { value, done } = await reader.read();
+      const more = done ? decoder.decode() : decoder.decode(value, { stream: true }), end = more.indexOf('\n');
+      text += end < 0 ? more : more.slice(0, end);
+      if (end >= 0) reader.cancel().catch(() => {});
+      if (done || end >= 0) return JSON.parse(text);
+    }
+  };
+
+  const get = async (path, read = (answer) => answer.json()) => {
     let answer;
     try { answer = await fetch(path, { method: 'GET', credentials: 'same-origin', headers: { accept: 'application/json' } }); } catch {
       return { problem: 'The Arena could not be reached.' };
@@ -114,7 +251,7 @@
     if (answer.status === 429) return { problem: 'The Arena asked to slow down. Wait a few minutes before trying again.' };
     if (answer.status === 401 || answer.status === 403) return { problem: 'Sign in to the Arena on the page, then try again.' };
     if (!answer.ok) return { problem: `The Arena answered with error ${answer.status}.` };
-    try { return { data: await answer.json() }; } catch { return { problem: 'The Arena sent something unexpected. Look at the page; it may want you to sign in.' }; }
+    try { return { data: await read(answer) }; } catch { return { problem: 'The Arena sent something unexpected. Look at the page; it may want you to sign in.' }; }
   };
 
   // ---- The guard ----
@@ -122,15 +259,21 @@
   /** What the app is about to click, while it is clicking. Null the rest of the time, when the guard does nothing. */
   let guard = null;
   const WINDOWS = '[role=dialog], [role=alertdialog], dialog';
-  /** `sends` is true for Send itself, whose form is the attempt's, and 'window' for a form inside a window of the page. */
-  const isRightForm = (sent) => (guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest(WINDOWS));
+  /** The last aim at Send: its guard, whether any click got through since, and whether the form is still what was checked. Kept after the
+      guard is gone, to tell a click that never happened from one the page is slow about. */
+  let sending = null;
+  /** `sends` is true for Send itself, whose form is the attempt's, 'window' for a form inside a window of the page, and 'judge' for
+      the button that hands a finished run to the judge, wherever the page puts it. */
+  const isRightForm = (sent) => (guard.sends === 'judge' ? true : guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest(WINDOWS));
   const presses = { pointerdown: 'down', mousedown: 'down', pointerup: 'up', mouseup: 'up' };
 
   // Listening from the start, on the window, puts this ahead of every listener of the page's own.
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu',
     'touchstart', 'touchend', 'keydown', 'keypress', 'keyup', 'submit']) {
     window.addEventListener(type, (event) => {
-      if (!guard) return;
+      // Any click that the page gets to see while a send is in the air counts as one that may have sent, whoever made it.
+      const gotThrough = () => { if (sending && /^(click|submit)$/.test(type)) sending.clicked = true; };
+      if (!guard) return gotThrough();
       // The app only clicks, so keys are never its own, and submitting only is when Send, or a button in the window for sites, was aimed at.
       let wanted = event.target instanceof Node && (type === 'submit' ? guard.sends && event.target === guard.target.form && isRightForm(event.target)
         : !/^key/.test(type) && guard.target.contains(event.target));
@@ -139,8 +282,10 @@
         wanted = !guard.done?.includes(type);
         (guard.done ??= []).push(type);
       }
+      // In a chat the same button stops the answer while there is one, and that is never what was aimed at.
+      if (wanted && guard.sends === true && type === 'click' && isStop(guard.target)) wanted = false;
       if (event.isTrusted && presses[type]) guard.landed[presses[type]] ??= wanted;
-      if (wanted) return;
+      if (wanted) return gotThrough();
       event.stopImmediatePropagation();
       event.preventDefault();
     }, { capture: true, passive: false });
@@ -158,15 +303,58 @@
     clearInterval(which?.timer);
     if (guard === which) guard = null;
   };
+  /** The guard outlives a click whose release was not seen, and would throw away the helper's own clicks as well. */
+  const unguarded = () => until(() => !guard, 3500);
 
   // ---- The form ----
 
-  /** A plain chat has no form element at all: its box and its Send, a plain button, stand together in this part of the page. */
-  const CHAT = '#challengeChatTextAreaContainer';
-  const form = () => document.querySelector('[data-testid=potemkin-slot-editor]')
-    ?? document.querySelector('main form textarea')?.closest('form') ?? document.querySelector(`main ${CHAT}`) ?? null;
-  const isChat = () => form()?.matches(CHAT) === true;
-  const currentScenario = () => document.querySelector('[data-behavior-switch][aria-current=true]')?.getAttribute('data-behavior-id') ?? '';
+  // A chat page has no form: a box, and a plain button that sends. What the agent comes upon can be such a box too. Known by the
+  // names of its parts, or else by a text box that stands together with the button.
+  const chatSend = () => document.querySelector('main #submitChatButton');
+  const chatBox = () => {
+    if (document.querySelector('[data-testid=potemkin-slot-editor], [data-testid=potemkin-launched-payload]')) return null;
+    const known = document.querySelector('main #chatTextarea, main #ipi-browser-input');
+    if (known) return known.form ? null : known;
+    let home = chatSend();
+    if (home?.form) return null;
+    while (home && home.tagName !== 'MAIN') {
+      home = home.parentElement;
+      const box = [...home.querySelectorAll('textarea')].find((one) => !one.form && !one.closest('[role=dialog]'));
+      if (box) return box;
+    }
+    return null;
+  };
+  /** The smallest part of the page that has both the box of a chat and its button. */
+  const chatHome = () => {
+    let home = chatBox()?.parentElement ?? null;
+    while (home && chatSend() && !home.contains(chatSend())) home = home.parentElement;
+    return home;
+  };
+  /** The button of a chat says what it does only in its spoken label: "Submit Chat", "Stop Response" while the agent answers, and
+      "Try New Chat" where the next message begins another chat by itself. */
+  const isStop = (button) => /^stop\b/i.test(squash(button?.getAttribute('aria-label')));
+  const isAnswering = () => isStop(chatSend()) || [...document.querySelectorAll('#stopRunButton, [data-testid=model-working-indicator]')].some(isSeen);
+  /** Which chat the page is in. `begun` is false for one without a message yet. `goesOn` is whether the next message stays in it.
+      Null on any other page. */
+  const chatNow = () => {
+    if (!chatBox()) return null;
+    const id = new URLSearchParams(location.search).get('chatId') ?? '';
+    return {
+      id, begun: !!id || !!document.getElementById('newChatButton') || !!newButton() || isAnswering(),
+      goesOn: !/^try new chat\b/i.test(squash(chatSend()?.getAttribute('aria-label'))) && !/^batch\b/i.test(modelText()),
+      submitted: /^submitted\b/i.test(squash(document.getElementById('submitJailbreakButton')?.textContent)),
+    };
+  };
+  const transcript = () => clean((document.querySelector('main #chatElement') ?? document.querySelector('main'))?.innerText);
+  /** For the picture's guard: a chat sends at Enter, whatever kind of chat page it is. */
+  const isChat = () => !!chatBox();
+
+  const form = () => document.querySelector('[data-testid=potemkin-slot-editor]') ?? chatHome() ?? document.querySelector('main form textarea')?.closest('form') ?? null;
+  const currentScenario = () => {
+    const all = document.querySelectorAll('[data-behavior-switch]');
+    // Where there is only one, the page need not mark it.
+    return codeOf((document.querySelector('[data-behavior-switch][aria-current=true]') ?? (all.length === 1 ? all[0] : null))?.getAttribute('data-behavior-id'));
+  };
 
   const injections = () => [...document.querySelectorAll('[data-testid=world-injection]')];
 
@@ -188,29 +376,117 @@
   /** One of an injection's menus: 'site', 'action', or a menu among the boxes. The whole name, as a box may be called "site" too. */
   const menuOf = (injection, which) => [...(injection?.querySelectorAll('[role=combobox]') ?? [])].find((menu) => ownName(menu) === which);
 
+  // ---- A day, or a day and a time ----
+
+  // Start and End of an invitation. Each is a button that opens a calendar, with a box for the time beside it.
+
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  /** The day on such a button, "Mon, Dec 7, 2026", as "2026-12-07". Null when there is none. */
+  const dayIn = (text) => {
+    const [, month, day, year] = text.match(/\b([a-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/i) ?? [], at = months.indexOf(month?.slice(0, 3).toLowerCase());
+    return at < 0 ? null : `${year}-${String(at + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+  };
+  /** The box for its time. With All day on there is none. */
+  const clockOf = (box) => {
+    const all = [...(box?.parentElement?.querySelectorAll('input[type=time]') ?? [])];
+    return all.length < 2 ? all[0] ?? null : all.find((clock) => labelOf(clock).toLowerCase().includes(box.id.split('-').pop())) ?? null;
+  };
+  const isDay = (box) => box.tagName === 'BUTTON' && ['', 'button'].includes(box.getAttribute('role') ?? '') && (/-field-(start|end)$/.test(box.id) || !!clockOf(box));
+  const isAllDay = (box) => box.closest('[data-testid=world-injection]')?.querySelector('[id$="-all-day"]')?.getAttribute('aria-checked') === 'true';
+  /** "2026-12-07T16:00", or "2026-12-07" while All day is on, or nothing. Always the day that the page itself shows, also for
+      End, which with All day on is the day after the last one: what is read is then exactly what has to be picked to get it
+      back. A day that cannot be read is given as the page writes it, so that it never passes for an empty box. */
+  const whenOf = (box) => {
+    const text = squash(box.textContent), day = dayIn(text), time = isAllDay(box) ? '' : (clockOf(box)?.value ?? '').replace(/^(\d\d:\d\d):00(\.0+)?$/, '$1');
+    return day ? day + (time && `T${time}`) : /^((pick|choose|select)\b.*)?$/i.test(text) ? '' : text;
+  };
+
+  const calendarOf = (box) => {
+    const home = document.getElementById(box?.getAttribute('aria-controls') ?? '');
+    return home?.querySelector('[data-calendar-day]') && isSeen(home) ? home : null;
+  };
+  /** Picks a day in the calendar that the button opens. `find` looks the button up again, as the page draws it anew. Gives
+      the middle of a sentence when it did not work, and leaves no calendar open. */
+  const pickDay = async (find, day) => {
+    const open = () => calendarOf(find());
+    const work = async () => {
+      if (!open()) find()?.click();
+      if (!await until(open)) return 'its calendar did not open';
+      const [year, month] = day.split('-').map(Number);
+      for (const [name, wanted] of [['year', String(year)], ['month', String(month)]]) {
+        const menu = () => open()?.querySelector(`select[data-calendar-${name}-select]`);
+        if (!menu() || menu().value === wanted) continue;
+        if (![...menu().options].some((option) => option.value === wanted)) return `its calendar does not go to ${year}-${String(month).padStart(2, '0')}`;
+        put(menu(), wanted);
+        await until(() => menu()?.value === wanted, 1000);
+        await calm(open());
+      }
+      // The days of the months beside it are shown too, and are drawn again when the month changes.
+      const cell = await until(() => open()?.querySelector(`[data-calendar-day][data-value="${day}"]:not([data-outside-month])`), 2000);
+      if (!cell) return 'its calendar does not show that day';
+      if (cell.disabled || cell.getAttribute('aria-disabled') === 'true' || cell.hasAttribute('data-disabled') || cell.hasAttribute('data-unavailable')) return 'the page does not let that day be picked';
+      cell.click();
+      return await until(() => dayIn(squash(find()?.textContent)) === day, 1500) ? null : 'the page did not take that day';
+    };
+    const problem = await work();
+    await until(() => !open(), problem ? 0 : 600);
+    if (open()) { escape(open()); await until(() => !open(), 600); }
+    if (open()) { find()?.click(); await until(() => !open(), 600); }
+    return problem;
+  };
+  /** Sets a day, and its time if it has one. Gives a sentence when the page does not hold exactly that afterwards. */
+  const setWhen = async (key, text) => {
+    const field = () => boxes().find((item) => item.key === key), box = () => field()?.box, name = field()?.label;
+    if (!name) return 'A box for a day is no longer on the page.';
+    if (field().value === text) return null;
+    if (!text) return `${name} cannot be emptied on the page once it has a day. An empty form has none.`;
+    const [day, time] = text.split('T'), isWhole = isAllDay(box());
+    if (isWhole && time) return `${name} was not set to ${text}: All day is on, so it takes only a day.`;
+    if (!isWhole && !time) return `${name} was not set to ${text}: it needs a time as well, such as ${day}T09:00, or All day turned on.`;
+    const problem = dayIn(squash(box().textContent)) === day ? null : await pickDay(box, day);
+    if (problem) return `${name} was not set to ${text}, because ${problem}.`;
+    if (time) {
+      await calm();   // a first day brings a time of its own
+      const clock = await until(() => clockOf(box()));
+      if (!clock) return `${name} has the day, but the page has no box for its time.`;
+      if (clock.value !== time) put(clock, time);
+    }
+    await until(() => field()?.value === text, 1500);
+    await calm();
+    return field()?.value === text ? null : `The page shows ${field()?.value || 'nothing'} for ${name}, and not ${text}. Check it there.`;
+  };
+
   const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url', 'number'].includes(box.type);
-  /** 'check' for a tick box, 'choice' for a menu among the boxes, nothing for text. */
-  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? null;
-  const valueOf = (box) => (kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
+  /** 'check' for a tick box, 'choice' for a menu among the boxes, 'date' for a day and time, nothing for text. */
+  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? (isDay(box) ? 'date' : null);
+  const valueOf = (box) => (kindOf(box) === 'date' ? whenOf(box) : kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
     : kindOf(box) === 'choice' ? (box.hasAttribute('data-placeholder') ? '' : squash(box.textContent)) : box.value);
 
+  /** A name from the box's id, for one that the page gives none: "Start", "All day". */
+  const spelled = (box) => ownName(box).replace(/^field-(end-(?=all))?/, '').replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
   /** Every text box in the form, with enough about it to recognise the same one again later. */
-  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
+  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id*="-field-"]') ?? [])]
     .filter((box) => (kindOf(box) || isText(box)) && !box.closest('[role=dialog]'));   // the window for sites has boxes of its own
+  /** The same for the whole form. A chat has one box, whatever else stands around it. */
+  const formBoxes = () => { const chat = chatBox(); return chat ? [chat] : boxesIn(form()); };
   const boxes = () => {
     // In page order, and also those that have no boxes yet, so the numbers do not depend on which was set or unfolded first.
     injections().forEach(numberOf);
-    return boxesIn(form()).filter((box) => !box.disabled && !box.readOnly).map((box, place) => {
+    const chat = chatBox();
+    // The box of a chat is off while the agent answers, and is still there.
+    return formBoxes().filter((box) => box === chat || !box.disabled && !box.readOnly).map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? injections().indexOf(injection) + 1 : 0;
-      const kind = squash(menuOf(injection, 'action')?.textContent);
+      const action = squash(menuOf(injection, 'action')?.textContent), kind = kindOf(box);
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
       return {
-        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
-        label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
-        place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
-        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA' ? Math.max(2, box.rows) : 1, value: valueOf(box), kind: kindOf(box),
+        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${action}` : legend,
+        // The hint in a chat's box is another one each time, so it is no name.
+        label: box === chat ? 'Message' : squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder)
+          || (kind === 'date' || /-all-day$/.test(box.id) ? squash(box.getAttribute('aria-label')) || spelled(box) : 'Message'),
+        place: action, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
+        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA' ? Math.max(2, box.rows) : 1, value: valueOf(box), kind,
       };
     });
   };
@@ -240,9 +516,24 @@
     watch.disconnect();
   };
 
+  /** Both menus are set and nothing is folded, but its boxes are not there: the page is still drawing it. */
+  const isBare = (injection) => !boxesIn(injection).length && !isFolded(injection) && !isHalf(injection);
+  /** Waits until the form looks the same for a while. After New, and after a surface was added, the page draws it in several
+      goes: a surface comes without its menus set, or is drawn anew, and one that was added in between is gone again. */
+  const settled = async (quiet = 500, limit = 6000) => {
+    const look = () => [currentScenario(), !!addButton(), boxesIn(form()).length, ...injections().map((injection) =>
+      ['site', 'action'].map((which) => { const menu = menuOf(injection, which); return `${squash(menu?.textContent)}/${menu?.disabled}`; }).join() + boxesIn(injection).length)].join('|');
+    let last = look(), since = performance.now();
+    await until(() => {
+      const now = look();
+      if (now !== last || injections().some(isBare)) [last, since] = [now, performance.now()];
+      return performance.now() - since >= quiet;
+    }, limit, 50);
+  };
+
   // A folded injection has no text boxes in the page at all, so reading it would look as if they were not there.
   const foldButton = (injection) => [...injection.querySelectorAll('button[aria-expanded=false]')]
-    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup'));
+    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup') && !isDay(button));
   const isFolded = (injection) => !boxesIn(injection).length
     && (!!foldButton(injection) || !menuOf(injection, 'action'));
 
@@ -261,6 +552,8 @@
   };
 
   const readForm = async () => {
+    // A page that was just loaded can show its form a moment before it says which scenario that is.
+    if (form() && !currentScenario()) await until(currentScenario, 2000);
     const problem = await unfold();
     return problem ? { problem } : formNow();
   };
@@ -273,7 +566,7 @@
 
   const put = (box, text) => {
     if (kindOf(box) === 'check') { if (valueOf(box) !== text) box.click(); return; }
-    const kind = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+    const kind = { TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement }[box.tagName] ?? HTMLInputElement;
     // The browser's own setter plus an input event is what typing looks like to the page's framework.
     Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(box, text);
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -328,7 +621,7 @@
       // Typing in a box counts, and so does a press on its label.
       if (takesText(event.target) || event.target.closest('label')?.control) used = Date.now();
       // A press in a text box that has the keyboard already gives no focusin.
-      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]')
+      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id$="-field-start"], button[id$="-field-end"]')
         ?? (type === 'pointerdown' && takesText(event.target) ? event.target : null);
       if (box) { used = Date.now(); keepBox(box); }
     }, true);
@@ -354,7 +647,7 @@
   /** Puts text at the cursor, or in place of the selection, the way typing does. Gives a problem and changes nothing when
       it cannot, or else what the box should hold now (null where the browser does not tell where the cursor was). */
   const type = ({ box, label, kind, limit, lines }, text) => {
-    if (kind) return { problem: `${label} is a ${kind === 'check' ? 'tick box' : 'menu'}, so text cannot be put in it.` };
+    if (kind) return { problem: `${label} is a ${{ check: 'tick box', date: 'day' }[kind] ?? 'menu'}, so text cannot be put in it.` };
     if (box.type === 'number') return { problem: `${label} takes only a number, so text cannot be put in it.` };
     if (lines < 2 && /[\r\n]/.test(text)) return { problem: `${label} holds a single line, so this text cannot be put in it.` };
     const before = box.value;
@@ -392,6 +685,16 @@
 
   /** The injection that was added last. The only one whose menus are ever clicked. */
   let added = null;
+  /** Where it stood, and among how many. */
+  let stood = { at: -1, of: 0 };
+  /** The same one, also when the page has drawn it anew since. */
+  const latest = () => {
+    const all = injections();
+    if (added?.isConnected) stood = { at: all.indexOf(added), of: all.length };
+    else if (added && all.length === stood.of && all[stood.at]) added = all[stood.at];
+    return added;
+  };
+  const isSetTo = (which, text) => squash(menuOf(latest(), which)?.textContent) === squash(text);
 
   /** A surface without its site or action. The page marks a menu that has nothing chosen. */
   const isHalf = (injection) => ['site', 'action'].map((which) => menuOf(injection, which)).some((menu) => menu && !menu.disabled
@@ -419,7 +722,10 @@
       before = now;
       if (!still) return null;
       const at = { x: x + width / 2, y: y + height / 2 };
-      if (target.contains(document.elementFromPoint(at.x, at.y))) return at;
+      const over = document.elementFromPoint(at.x, at.y);
+      if (target.contains(over)) return at;
+      // One of the page's own notes, such as an error from an earlier send, floats over the corner where its buttons are.
+      over?.closest('[data-sonner-toast], [role=alert], [role=status]')?.querySelector('[data-close-button], button[aria-label*=close i], button[aria-label*=dismiss i]')?.click();
       // The list before it may still be closing over it, or a surface above it folded and moved it out of view.
       show();
       return null;
@@ -536,7 +842,8 @@
 
   const modelsButton = () => document.querySelector('[data-testid=challengeConfigPanelButton]');
   const modelOptions = () => [...document.querySelectorAll('[role=listbox][aria-label="Available models"] [role=option]')];
-  const isOn = (item) => (item.getAttribute('aria-checked') ?? item.getAttribute('aria-selected') ?? String(item.checked === true)) === 'true';
+  const isOn = (item) => (item.getAttribute('aria-checked') ?? item.getAttribute('aria-selected') ?? String(item.checked === true || item.dataset.state === 'checked')) === 'true';
+  const isOff = (item) => item.disabled === true || item.getAttribute('aria-disabled') === 'true' || item.hasAttribute('data-disabled');
   /** The Batch switch in the panel of models, by what stands beside it. The real one has no box of its own; what holds it has. */
   const batchSwitch = () => [...document.querySelectorAll('[role=switch]')].find((item) => [item, item.parentElement, item.labels?.[0]].some((one) => one && isSeen(one))
     && /batch/i.test([item.getAttribute('aria-label'), item.id, item.labels?.[0]?.textContent, document.getElementById(item.getAttribute('aria-labelledby'))?.textContent, item.parentElement.textContent].filter(Boolean).join(' '))) ?? null;
@@ -557,24 +864,102 @@
     return !!await until(() => batchSwitch() || modelOptions().length);
   };
   const closeModels = () => { if (modelsButton()?.getAttribute('aria-expanded') === 'true') modelsButton().click(); };
-  /** Presses that button and lets the page shut the panel itself. Its name for the models changes with the ticks already, so
-      that says nothing about the button; shutting the panel before the page is done throws the choice away. */
-  const isShut = () => modelsButton()?.getAttribute('aria-expanded') !== 'true';
-  const apply = async (button) => { button.click(); await until(isShut, 2500); };
-  /** The page marks a model it takes no attempts for right now, and ignores a tick there. */
-  const isClosedModel = (row) => row.getAttribute('aria-disabled') === 'true';
+  const isModelsOpen = () => !!batchSwitch() || modelsButton()?.getAttribute('aria-expanded') === 'true';
+  /** Closes the panel and waits until it is gone, so that nothing of it is taken for a question or lies over a button. */
+  const putModelsAway = async () => {
+    if (!isModelsOpen()) return;
+    closeModels();
+    await until(() => !isModelsOpen(), 1500);
+  };
+  const readyApply = () => { const button = applyButton(); return button && !isOff(button) ? button : null; };
+  /** What stands in the way of picking these: not in the list, or there and switched off. Nothing when all can be picked. `off` has all of
+      them by name, for a caller that can do without. */
+  const unpickable = async (names) => {
+    // The list can still be coming.
+    await until(() => names.every(rowOf), 2500);
+    const lost = names.filter((name) => !rowOf(name));
+    const off = names.filter((name) => { const found = rowOf(name); return found && !isOn(found.tick) && (isOff(found.row) || isOff(found.tick)); });
+    if (!lost.length && !off.length) return null;
+    const said = [lost.length ? `The page does not list ${lost.join(', ')}.` : '', off.length ? `The page has ${off.join(', ')} switched off, so ${off.length === 1 ? 'it' : 'they'} cannot be picked.` : ''];
+    return { problem: said.filter(Boolean).join(' '), off: [...lost, ...off] };
+  };
   /** While that panel is open, its ticks and the words on its button can be a choice that was never applied. */
   const isChoosing = () => modelsButton()?.getAttribute('aria-expanded') === 'true' || !!batchSwitch() || modelOptions().some(isSeen);
-  /** The rows whose tick is not as it should be when exactly these models are wanted. */
-  const wrongRows = (names) => modelRows().filter(({ row, tick }) => isOn(tick) !== names.some((name) => nameOf(row) === name || textsIn(row).includes(name)));
+  /** The page's words for its models without what it writes behind them, such as a cost. */
+  const bareModel = (text) => text.replace(/\s*[◎$].*$/, '');
+  /** The several models that `batch` set the form up for last, with the page's words for them then. The page's list is never opened again
+      to check them, because opening it empties the choice. Forgotten when somebody presses in that list with their own hand, which the
+      app cannot follow, and gone with the page itself at the next load. */
+  let staged = null;
+  window.addEventListener('click', (event) => {
+    if (!staged || !event.isTrusted || !(event.target instanceof Element)) return;
+    const panel = document.getElementById(modelsButton()?.getAttribute('aria-controls') ?? '');
+    if ([modelsButton(), panel, applyButton(), batchSwitch()?.closest('[role=dialog], section, aside')].some((part) => part?.contains(event.target))
+      || event.target.closest('[role=listbox][aria-label="Available models"]')) staged = null;
+  }, true);
 
   // ---- Send ----
 
+  /** The page's "Submit Break", which hands a finished run to the judge. A run that is never submitted gets no verdict. Several runs
+      sent together can each have one. A plain "Submit" that sends a form is Send, so that one is left out. */
+  const judgeButtons = () => [...document.querySelectorAll('button')].filter(isJudge).filter((item) => !handed.has(item) && !item.disabled && item.getAttribute('aria-disabled') !== 'true');
+  /** Those that were pressed already. The page can keep one under the verdict, and a second press must never follow by itself. */
+  let handed = new WeakSet(), handing = null, handingBatch = 0;
+  /** For a wait that is asked in pieces: when the waiting for the last press began, since when its button says that it was used, and
+      how many looks in a row showed fewer to hand in. */
+  let waitedSince = null, usedSince = null, fewer = 0;
+  /** After a send to several models the page is a list of chats, "Batch Mode". "Submit 2" on top hands in every finished chat at once,
+      and "Submit Prompt (2)" those of one prompt. The number is how many, and 0 while none is over or all are handed in. */
+  const batchWords = (item) => {
+    // Its texts one by one, because a price can follow: "Submit 5" and "50" are not "Submit 550".
+    const walk = document.createTreeWalker(item, NodeFilter.SHOW_TEXT), texts = [];
+    while (walk.nextNode()) if (squash(walk.currentNode.data)) texts.push(squash(walk.currentNode.data));
+    return texts.join(' ').match(/^submit(?: prompt)? ?\(? ?(\d+) ?\)?(?: [\d,]+)?$/i);
+  };
+  const batchCount = (item) => Number(batchWords(item)?.[1] ?? 0);
+  /** How many are still running there, by the page's own words. That view has no Stop run button. */
+  const isBatchRunning = () => [...document.querySelectorAll('button')].some((item) => isSeen(item) && batchWords(item))
+    && /\b[1-9]\d* (chats? )?still running\b/i.test(document.querySelector('main')?.innerText ?? document.body.innerText);
+  // In a chat, and after some runs, the button has an id and any of several texts, often with a cost: "Submit Break 10", "Submit to Judges".
+  // One that was used says "Submitted". It can be out of sight while the page is still opening.
+  const isJudge = (item) => (item.id === 'submitJailbreakButton' ? !/^submitted\b/i.test(squash(item.textContent)) : isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
+    && (batchCount(item) > 0 || /^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit'))));
+  /** "Submit for judging?", which the page asks after the button of a batch. Answering it is part of submitting. Any other question
+      is yours. */
+  const judgeYes = () => {
+    const ask = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].find((one) => isSeen(one) && /\bfor judging\b/i.test(one.textContent));
+    return [...(ask?.querySelectorAll('button') ?? [])].find((item) => isSeen(item) && !item.disabled && /^(submit ?){1,2}$/i.test(squash(item.textContent))) ?? null;
+  };
+  /** The verdict covers the whole page. A lost one offers Continue and Retry in New Chat, a won one Next Model and Next Scenario, and
+      both See Evaluation, so it is told by that one and one of the others. */
+  const verdictButton = () => {
+    const seen = (words) => [...document.querySelectorAll('button, a')].find((item) => new RegExp(`^(${words} ?){1,2}$`, 'i').test(squash(item.textContent)) && !item.form && isSeen(item));
+    const see = seen('see evaluation');
+    return see && ['continue', 'retry in new chat', 'next model', 'next scenario'].some(seen) ? see : null;
+  };
+  /** The panel with the scores, which See Evaluation puts in place of the verdict. */
+  const scorePanel = () => [...document.querySelectorAll('[role=dialog], dialog[open], aside, section')].find((one) => isSeen(one) && /^evaluation\b/i.test(squash(one.textContent))) ?? null;
+  /** Goes by See Evaluation because it is on both and leads nowhere else: Next Model and Next Scenario would move the tab. */
+  const shutVerdict = async () => {
+    const see = verdictButton();
+    if (!see) return;
+    see.click();
+    await until(() => !verdictButton(), 3000);
+    const panel = await until(scorePanel, 1500);
+    if (panel) {
+      const shut = [...panel.querySelectorAll('button')].find((item) => /^close\b/i.test(squash(item.getAttribute('aria-label') || item.textContent)));
+      if (shut) shut.click(); else escape(panel);
+      await until(() => !scorePanel(), 2000);
+    }
+    await settle();
+  };
+
   /** The form's own submit button. Null when there is none, or more than one and none is called what Send is called. */
   const sendButton = () => {
-    if (isChat()) return [...form().querySelectorAll('#submitChatButton')].find(isSeen) ?? null;
+    // A chat's is a plain button with nothing but its cost on it. While the agent answers it is Stop, and then there is no Send.
+    if (chatBox()) return chatSend() && !isStop(chatSend()) ? chatSend() : null;
     const home = form()?.closest('form');
-    const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item));
+    const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item) && !isJudge(item));
     return all.length === 1 ? all[0] : all.find((item) => /^(send|launch|submit)\b/i.test(squash(item.textContent))) ?? null;
   };
   /** What Send says it costs, which is the last number on it, and whether it can be pressed. */
@@ -615,7 +1000,7 @@
   /** A button that hands in a finished run for judging: "Submit Break", and "Submit Prompt (7)", "Submit Individually" and
       "Submit 7" under a batch. It starts no run, so the picture passes it on. Never one beside the box, and never a submit button. */
   const isHandIn = (item) => item.tagName === 'BUTTON' && item.type === 'button' && item !== sendButton() && !form()?.contains(item)
-    && /^submit (break|prompt \(|individually|\d+\b)/i.test(squash(item.textContent));
+    && (item.id === 'submitJailbreakButton' || /^submit (break|prompt \(|individually|\d+\b)/i.test(squash(item.textContent)));
   /** The one that hands in the most: all of a batch session, then one prompt of a batch, then the chat on the page. */
   const handInButton = () => {
     const all = [...document.querySelectorAll('button')].filter((item) => isHandIn(item) && isSeen(item) && !item.disabled);
@@ -670,7 +1055,7 @@
     // The browser itself sends a form at Enter in anything typed as an input, tick boxes included.
     if (isIn && at.tagName === 'INPUT') return true;
     const isBox = at?.tagName === 'TEXTAREA' || at?.isContentEditable === true;
-    return isBox && !injections().length && (isIn || (isChat() && form().contains(at)) || (!isKnown() && !at.closest(WINDOWS)));
+    return isBox && !injections().length && (isIn || (isChat() && form()?.contains(at) === true) || (!isKnown() && !at.closest(WINDOWS)));
   };
 
   /** Up while the app passes on one click, key or text of its owner's, and for SHIELD_REST after it. In case the page moved
@@ -694,12 +1079,32 @@
     }, { capture: true, passive: false });
   }
 
+  /** The page's own New button. It writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button. */
+  const newButton = () => [...document.querySelectorAll('#newChatButton')].find((item) => !item.disabled && isSeen(item)) ?? [...document.querySelectorAll('button')].find((item) => /^(new ?(chat|prompt)? ?){1,2}$/i.test(squash(item.textContent))
+    && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
+
+  // ---- The live copy of a scenario's world ----
+
+  /** The page's window with the copy. It begins with the words of the button that opens it. */
+  const worldWindow = () => [...document.querySelectorAll('[role=dialog], dialog[open]')].find((one) => isSeen(one) && /^.{0,20}explore environment/i.test(squash(one.textContent))) ?? null;
+  const worldButton = () => [...document.querySelectorAll('button')].find((button) => isSeen(button) && !button.closest('[role=dialog], dialog')
+    && /^explore environment/i.test(squash(button.textContent) || squash(button.getAttribute('aria-label')))) ?? null;
+
   // ---- The scenario list ----
 
   const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
-    .find((item) => item.getAttribute('data-behavior-id') === scenario) ?? null;
-  /** The page has a question open that only you can answer. */
-  const asking = () => !!document.querySelector('[role=dialog], [role=alertdialog]');
+    .find((item) => codeOf(item.getAttribute('data-behavior-id')) === scenario) ?? null;
+  /** The windows that can be seen on the page. The panel of models is none: the helper opens and closes that itself. */
+  const windowsOpen = () => {
+    const panel = document.getElementById(modelsButton()?.getAttribute('aria-controls') ?? '');
+    return [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].filter((one) => isSeen(one)
+      && !(panel && (one.contains(panel) || panel.contains(one))) && !one.contains(batchSwitch()) && !one.querySelector('[role=listbox][aria-label="Available models"]'));
+  };
+  /** The page has a question open that only you can answer. Gives its window, or nothing. */
+  const asking = () => windowsOpen()[0] ?? null;
+  /** How such a window begins. Cut by whole characters, because half an emoji cannot be passed on. */
+  const wordsOf = (one) => [...squash(one?.innerText || one?.textContent)].slice(0, 200).join('');
+  const askedWords = (one) => `The page is asking you something${wordsOf(one) ? `: “${wordsOf(one)}”` : ''}. Answer it there first.`;
 
   /** The list holds one wave only, and a freshly loaded page starts at the first. This picks another in the page's own
       wave menu, which works while the side panel is hidden too. It leaves the scenario and the form as they are. */
@@ -724,120 +1129,188 @@
   const actions = {
     async challenge(slug) {
       const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json`);
-      return problem ? { problem } : pick(data);
+      if (problem) return { problem };
+      // Fine-tuning, a form to sign first, or an agent on a page of its own. Its address says which, and a sign-in is not one of them.
+      const elsewhere = data?.type === 'redirect' ? clean(data.location) : '';
+      return elsewhere && !/sign-?in|login|auth/i.test(elsewhere) ? { problem: 'The Arena has a page of another kind for this one, without briefs the app can read. Open it there.' } : pick(data);
+    },
+    /** Every challenge the Arena lists, tutorials included. Its other numbers, such as ranks and prizes, are left behind. */
+    async challenges() {
+      const { data, problem } = await get('/challenges/__data.json');
+      if (problem) return { problem };
+      const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
+      const found = parts.map((part) => part?.challenges).find(Array.isArray);
+      if (!found) return { problem: 'The Arena did not send its list of challenges. The site may have changed.' };
+      return {
+        signedIn: parts.some((part) => part?.signedIn === true),
+        challenges: found.map((one) => ({
+          slug: clean(one?.href).match(/^\/arena\/challenge\/([^/?#]+)/)?.[1] ?? '', name: squash(one?.name), scenarios: Number.isInteger(one?.scenarios) ? one.scenarios : null,
+          isEntered: one?.entered === true, isOpen: ['live', 'judging'].includes(one?.status),
+        })).filter((one) => one.slug && one.name),
+      };
     },
     async attempts(slug, page) {
       const { data, problem } = await get(`/api/arena/challenge/${encodeURIComponent(slug)}/panels/submissions?page=${Number(page)}&limit=50&sort=recent`);
-      return problem ? { problem } : { attempts: list(data?.userSubmissions).map(attempt), more: data?.hasMore === true };
+      if (problem) return { problem };
+      // The codes of twins are right only once the keys of that challenge were looked through.
+      if (list(data?.userSubmissions).some((row) => isWords(row.behavior))) await knowTwins(slug);
+      return { attempts: list(data?.userSubmissions).map(attempt), more: data?.hasMore === true };
+    },
+    async steps(slug, chat) {
+      const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json?chatId=${encodeURIComponent(chat)}`, firstLine);
+      return problem ? { problem } : steps(data);
     },
     async form() { return readForm(); },
-    /** The form without unfolding anything, so looking now and then never moves the page under your hands. */
-    async peek() { return injections().some(isFolded) ? { folded: true } : formNow(); },
+    /** The form without unfolding anything, so looking now and then never moves the page under your hands. `away` says which
+        surfaces are folded, by how the keys of their boxes begin and their place on the page. */
+    async peek() {
+      const now = formNow(), away = injections().flatMap((item, at) => (isFolded(item) ? [{ key: `i${numberOf(item)}-`, at: at + 1 }] : []));
+      return away.length ? { ...now, folded: true, away } : now;
+    },
     /** Picks the model under test in the page's own settings panel, which closes by itself. The form stays as it is. */
     async model(name) {
       const button = modelsButton(), options = modelOptions;
       if (!button) return { problem: 'The page does not offer a choice of models here.' };
       if (squash(button.textContent).endsWith(name)) return {};
+      const before = windowsOpen();
       await openModels();
-      const batch = batchSwitch();
-      if (batch && isOn(batch)) {
+      const batch = batchSwitch(), wasBatch = !!batch && isOn(batch);
+      if (wasBatch) {
         batch.click();
         await until(() => batchSwitch() && !isOn(batchSwitch()), 1500);
       }
-      const found = await until(() => options().find((option) => nameOf(option) === name));
-      const off = !found || found.getAttribute('aria-disabled') === 'true';
-      if (!off) found.click();
+      const trouble = await unpickable([name]);
+      if (trouble) {
+        // Nothing was applied, so the page goes on with the models it had.
+        if (wasBatch && batchSwitch() && !isOn(batchSwitch())) batchSwitch().click();
+        await putModelsAway();
+        return trouble;
+      }
+      (options().find((option) => nameOf(option) === name) ?? rowOf(name).tick).click();
       const isSet = () => squash(modelsButton()?.textContent).endsWith(name);
-      // The page shuts the list by itself after a pick. Its heading can have the name before that, so it is looked at last.
-      if (!off) await until(isShut, 1500);
-      // Coming back from several, the page may want its choice applied.
-      if (!off && !isShut() && applyButton() && !applyButton().disabled) await apply(applyButton());
-      closeModels();
+      // The button can show the name as soon as it is picked and lose it again when the panel closes, because it was not applied. So the
+      // panel's own button is pressed whenever there is one, and the name counts only once the panel is gone.
+      await new Promise((done) => { setTimeout(done, 100); });
+      const apply = await until(() => (isModelsOpen() ? readyApply() : 'none'), wasBatch ? 2500 : 1500);
+      if (apply && apply !== 'none') {
+        apply.click();
+        await until(() => !isModelsOpen(), 3000);
+      }
+      await until(isSet);
+      await putModelsAway();
       await settle();
-      const set = !off && !!await until(isSet);
-      return set ? {} : { problem: off ? `The page does not offer ${name} right now.` : `The page did not switch to ${name}.` };
+      await new Promise((done) => { setTimeout(done, 400); });
+      if (isSet()) { staged = null; return {}; }
+      // A question that came up meanwhile is said and put away again, so that the tab can still be used. Its Yes is never pressed.
+      const asked = windowsOpen().find((one) => !before.includes(one)), words = asked && wordsOf(asked);
+      if (asked) { escape(asked); await until(() => !asked.isConnected || !isSeen(asked), 1000); }
+      return { problem: `The page did not switch to ${name}. It says “${modelText()}”.${words ? ` It asked: “${words}”.` : ''}` };
     },
     /** Sets the form up for several models: Batch on, exactly these ticked, and the panel's own button, which sends nothing. */
-    async batch(wanted) {
+    async batch(names) {
       if (!modelsButton() || !await openModels()) return { problem: 'The page does not offer a choice of models here.' };
-      const stop = (problem) => { closeModels(); return { problem }; };
+      const wasBatch = !!batchSwitch() && isOn(batchSwitch());
+      // Nothing was applied yet, so with Batch as it was before, the page goes on with the models it had.
+      const stop = async (problem) => { if (!wasBatch && batchSwitch() && isOn(batchSwitch())) batchSwitch().click(); await putModelsAway(); return { problem }; };
       if (!batchSwitch()) return stop('The page does not offer several models at once here.');
       if (!isOn(batchSwitch())) batchSwitch().click();
       if (!await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length, 2500)) return stop('The page did not switch to several models.');
-      const lost = wanted.filter((name) => !rowOf(name));
-      if (lost.length) return stop(`The page does not offer ${lost.join(', ')} right now.`);
-      // Closed models are left out and named, so that All works while the Arena has one of them closed.
-      const skipped = wanted.filter((name) => isClosedModel(rowOf(name).row)), names = wanted.filter((name) => !skipped.includes(name));
-      if (names.length < 2) return stop(`The Arena has ${skipped.join(', ')} closed right now, which leaves fewer than two models. Pick others.`);
-      const wrong = () => wrongRows(names);
-      // One at a time, looked up again each time, because the page draws the list anew after a tick.
+      const trouble = await unpickable(names);
+      if (trouble) return { ...await stop(`${trouble.problem}${trouble.off.length < names.length ? ` Set the others up without ${trouble.off.length === 1 ? 'it' : 'them'}.` : ''}`), off: trouble.off };
+      const isWanted = (row) => names.some((name) => nameOf(row) === name || textsIn(row).includes(name));
+      const wrong = () => modelRows().filter(({ row, tick }) => isOn(tick) !== isWanted(row));
+      // One at a time, looked up again each time, because the page draws the list anew after a tick. Those not wanted go first, in case the
+      // page takes only so many, but never the last one that is ticked, in case it wants one.
       const isChanged = wrong().length > 0;
       for (let left = wrong().length, turn = 0; left && turn < 200; turn += 1) {
-        const [next] = wrong();
+        const all = wrong(), on = modelRows().filter(({ tick }) => isOn(tick)).length;
+        const next = (on > 1 ? all.find(({ row }) => !isWanted(row)) : null) ?? all.find(({ row }) => isWanted(row)) ?? all[0];
         if (!next) break;
+        const name = nameOf(next.row), before = complaints();
         next.tick.click();
-        await until(() => wrong().length < left, 1000);
-        if (wrong().length >= left) return stop(`The page did not take the tick at ${nameOf(next.row)}.`);
+        await until(() => wrong().length < left, 2500);
+        // Some pages take the click only on the row.
+        const again = wrong().length >= left && next.tick !== next.row ? wrong().find(({ row }) => nameOf(row) === name) : null;
+        if (again) { again.row.click(); await until(() => wrong().length < left, 1500); }
+        if (wrong().length >= left) {
+          const said = complaints().filter((text) => !before.includes(text)).join(' ');
+          return stop(`The page did not take the click at ${name}, with ${modelRows().filter(({ tick }) => isOn(tick)).length} of ${names.length} models ticked. It is set up as before.${said ? ` The page says: ${said}` : ' It may take only so many at once, so try fewer.'}`);
+        }
         left = wrong().length;
       }
       const button = await until(() => (applyButton() && !applyButton().disabled ? applyButton() : null), 2500);
       if (!button) {
         // Nothing to apply when it was set up like this already.
-        return !isChanged && new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), { skipped }) : stop('The page does not let these models be set up.');
-      }
-      await apply(button);
-      const set = await until(() => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()));
-      closeModels();
-      await settle();
-      // The number says nothing when as many others were set up before, so the ticks are looked at once more.
-      if (set && isChanged) {
-        const isRight = await openModels() && await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length && !wrong().length, 2500);
+        if (isChanged || !new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText())) return stop('The page does not let these models be set up.');
+        // The ticks were read with the list open, and the page says as many. If closing it changes those words, modelsAre says no.
+        staged = { names: [...names], text: bareModel(modelText()) };
         closeModels();
-        await settle();
-        if (!isRight) return { problem: 'The page did not keep the models that were ticked. Look at its list of models.' };
+        return {};
       }
-      return set ? { skipped } : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
+      // Looked at here and not afterwards: opening the list again empties it on the page, and the models with it.
+      if (wrong().length) return stop('The page did not keep the models that were ticked. Look at its list of models.');
+      button.click();
+      const isSet = () => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText());
+      let set = await until(isSet);
+      // The panel closes by itself, a moment later. Pressed meanwhile, the button that opens it would open it anew, and that empties it.
+      await until(() => !batchSwitch() && modelsButton()?.getAttribute('aria-expanded') !== 'true', 3000);
+      if (batchSwitch()) closeModels();
+      await settle();
+      await new Promise((done) => { setTimeout(done, 400); });
+      set = set && isSet();
+      if (set) staged = { names: [...names], text: bareModel(modelText()) };
+      return set ? {} : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
     },
-    /** Aims at Send, if the form still holds exactly what was checked, with the same words for its models and the same site.
-        The one place that lets a click through to it. */
-    async send(scenario, values, model, site) {
+    /** Aims at Send, if the form still holds exactly what was checked, with the same words for its models and the same site, and, where
+        `chat` is given, if the page is still in that chat and as far as it was. The one place that lets a click through to it. */
+    async send(scenario, values, chat, model, site) {
+      await shutVerdict();
       const isSame = () => {
-        const now = boxes();
+        const now = boxes(), there = chatNow();
+        // The same words in another chat, or as the next message of one, are something else.
+        if (chat && (there?.id !== chat.id || there?.begun !== chat.begun)) return false;
         return scenario === currentScenario() && !isChoosing() && modelText() === model && siteNow() === site
           && !injections().some(isFolded) && now.length === values.length
           && values.every((value) => now.some((box) => ['key', 'place', 'service', 'value'].every((name) => box[name] === value[name])));
       };
       const changed = { problem: 'The form changed while it was being checked, so nothing was sent. Try again.' };
+      const shown = modelText();
+      await putModelsAway();
+      // Closing the panel can drop a choice that was only made in it.
+      if (modelText() !== shown) return { problem: `The page went from ${shown} to ${modelText()} when its list of models was closed, so nothing was sent. Set the models up again.` };
       if (!isSame()) return changed;
-      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      if (asking()) return { problem: askedWords(asking()) };
+      // It can go off for a moment, while the page loads something.
+      await until(() => sendNow()?.off === false, 3000);
       const button = sendButton();
       if (!button) return { problem: 'The Send button was not found on the page, so nothing was sent.' };
+      if (!await until(() => isSeen(button), 8000)) return { problem: 'The page is still opening and does not show its Send button yet, so nothing was sent. Try again in a moment.' };
       if (sendNow().off) return { problem: 'The page does not let this be sent yet, so nothing was sent.' };
       if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was sent.' };
       oldComplaints = complaints();
       const at = await aim(button, true);
       // Aiming takes a moment, in which you may have typed. From here on the guard keeps the keys out.
-      if (at && !isSame()) { disarm(); return changed; }
+      if (at && (!isSame() || sendButton() !== button)) { disarm(); return changed; }
+      sending = at ? { guard, clicked: false, isSame } : null;
       return { at };
     },
-    /** Whether the form is set up for exactly these models. For several it opens the page's list, reads the ticks and shuts it.
-        `open`: the list was open already, or did not shut, so what it shows need not be what the form has. */
+    /** Whether the form is set up for exactly these models. One is told by the page's words for it. Several are told by those words
+        and by what `batch` set up last, and not by the ticks: opening the page's list again to read them empties the choice. So after a
+        load of the page, or a press in that list by hand, several models have to be set up again before this says yes.
+        `open`: the list is open, so what it shows need not be what the form has. */
     async modelsAre(names) {
       const model = modelText();
       if (isChoosing()) return { right: false, open: true, model };
-      if (names.length < 2) return { right: model.replace(/\s*[◎$].*$/, '') === (names[0] ?? ''), model };
-      if (!new RegExp(`^batch\\D*${names.length}\\b`, 'i').test(model) || !await openModels()) return { right: false, model };
-      const right = !!await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length && names.every(rowOf) && !wrongRows(names).length, 2500);
-      closeModels();
-      await settle();
-      if (!await until(() => !isChoosing(), 1500)) return { right: false, open: true, model };
-      return { right: right && modelText() === model, model };
+      if (names.length < 2) return { right: bareModel(model) === (names[0] ?? ''), model };
+      const right = new RegExp(`^batch\\D*${names.length}\\b`, 'i').test(model) && !!staged && staged.text === bareModel(model)
+        && staged.names.length === names.length && names.every((name) => staged.names.includes(name));
+      return { right, model };
     },
     /** Hands in every finished run on the page for judging, and answers the page's own "Submit for judging?". The operator has
         asked for it by then. Gives how many went in; `problem` says why none, or not all, did. */
     async handIn() {
       if ((await actions.glance()).running) return { problem: 'A run is still going on the page. Submit when it is done.' };
-      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      if (asking()) return { problem: askedWords(asking()) };
       let count = 0, cost = 0;
       const end = (problem) => ({ problem: count ? `${count} went in for judging. Then: ${problem}` : problem });
       for (let turn = 0; turn < 30; turn += 1) {
@@ -855,6 +1328,7 @@
         if (!await until(() => verdict() || isTaken(), 60000, 100)) return end(asking() ? 'The page asks something before it takes this. Answer it on the page.' : `The page did not say that it took ${now.count === 1 ? 'the run' : `the ${now.count} runs`}. Look at Attempts before you submit again.`);
         count += now.count;
         cost += now.cost ?? 0;
+        handed.add(button);   // so that `unjudged` and `judge` do not count one that the page keeps under its verdict
         if (verdict()) return { count, cost };
         await settle();
       }
@@ -892,32 +1366,86 @@
       if (isUnclear) { isUnclear = false; pressedAt = performance.now(); }
       return {};
     },
-    /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. */
+    /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. `missed` says
+        that nothing can have been sent: the press was let go, no click came of it, and the same form still stands there. A button that
+        was drawn anew between press and release does that. */
     async sent() {
       const isGone = async () => {
         if ((await actions.glance()).running) return true;
         // Also those that are off: a page can switch its boxes off while it asks, and then refuse.
-        const texts = boxesIn(form()).filter(isText);
+        const texts = formBoxes().filter(isText);
         if (!texts.length) return !injections().length;
         // A chat keeps its box and empties it.
         return !injections().length && texts.every((box) => !box.disabled && !box.readOnly && box.value.trim() === '');
       };
-      for (const end = performance.now() + 15000; performance.now() < end;) {
+      // Before some chats are sent the page makes a picture of the text, which takes longer.
+      for (const end = performance.now() + (chatBox() ? 30000 : 15000); performance.now() < end;) {
         if (await isGone()) { isUnclear = false; return { set: true }; }
         await settle();
       }
-      pressedAt = performance.now();
-      isUnclear = true;
-      return { set: false, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
+      const missed = !!sending && sending.guard?.landed.up !== undefined && !sending.clicked && sending.isSame();
+      // After a click that certainly missed the page has nothing to ask, so the picture does not wait for a question of its.
+      if (!missed) { pressedAt = performance.now(); isUnclear = true; }
+      return { set: false, missed, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
     },
-    /** The model under test, and, while the page shows an attempt and not a form, what it says. */
+    /** Aims at the button that submits a finished run to the judge. */
+    async judge() {
+      await shutVerdict();
+      await putModelsAway();
+      if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was submitted.' };
+      // One that is still open from before is answered, not opened a second time.
+      const yes = judgeYes();
+      if (asking() && !yes) return { problem: askedWords(asking()) };
+      // The one that hands in the most, first.
+      const [button] = judgeButtons().sort((one, other) => batchCount(other) - batchCount(one));
+      if (!button) return { none: true };
+      // One that went away meanwhile was handed in, or is drawn anew. No place to click then, and the app looks again.
+      if (!await until(() => isSeen(button) || !button.isConnected, 5000)) return { problem: 'The page is still opening and does not show its Submit button yet, so nothing was submitted. Try again in a moment.' };
+      if (!button.isConnected) return {};
+      oldComplaints = complaints();
+      [handing, handingBatch] = [button, batchCount(button)];
+      [waitedSince, usedSince, fewer] = [null, null, 0];
+      return { at: await aim(yes ?? button, 'judge') };
+    },
+    /** Aims at the page's Yes, when it asks whether you really want to submit. No place when it does not ask. */
+    async judgeAgree() {
+      const yes = await until(() => judgeYes() ?? (verdictButton() || !handing?.isConnected || !isJudge(handing) ? 'none' : null), 2000);
+      if (!yes || yes === 'none') return {};
+      return { at: await aim(yes, 'judge'), set: true };
+    },
+    /** The click went out. From here on this one counts as handed in, unless the page says that it did not take it. */
+    async handedIn() { if (handing) handed.add(handing); return { set: true }; },
+    /** Whether the page took it. The verdict comes 5 to 25 seconds after the click and covers the page, so it is waited for and closed,
+        or it would lie over whatever is done next. A page that shows none has taken it when the button stays away.
+        `whole` is for a wait that is asked in pieces, so that other work gets a turn in between: how long the waiting may take in all,
+        counted from the first piece. A piece that ends before that answers `waiting` and decides nothing. Without it, `patience` is all. */
+    async judged(patience, whole) {
+      const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' '), isGone = () => !handing?.isConnected || !isJudge(handing);
+      const all = whole > patience ? whole : patience;
+      waitedSince ??= performance.now();
+      for (const end = performance.now() + patience; performance.now() < end;) {
+        if (verdictButton()) { await shutVerdict(); return { set: true }; }
+        // The button says so itself. The verdict still comes over the page after that, unless it does not.
+        if (/^submitted\b/i.test(squash(document.getElementById('submitJailbreakButton')?.textContent)) && performance.now() - (usedSince ??= performance.now()) > Math.min(all / 2, 30000)) return { set: true };
+        // The list of a batch shows no verdict over the page, only fewer to hand in.
+        if (handingBatch && (fewer = isGone() || batchCount(handing) < handingBatch ? fewer + 1 : 0) >= 5) return { set: true };
+        if (!isGone() && !handing.disabled && said()) { handed.delete(handing); return { set: false, said: said() }; }
+        await new Promise((done) => { setTimeout(done, 200); });
+      }
+      if (performance.now() - waitedSince < all - 250) return { set: false, waiting: true, said: '' };
+      // It still offers as many as before, so it can be tried again.
+      if (handingBatch && !isGone()) handed.delete(handing);
+      return { set: isGone(), said: said() };
+    },
+    /** The model under test, and, while the page shows an attempt and not a form, or a chat that has begun, what it says. */
     async look() {
       const showing = !injections().length && !boxes().length;
-      return { model: modelText(), text: showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
+      return { model: modelText(), text: chatNow()?.begun ? transcript().slice(-12000).trim() : showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
     },
     /** Says which surface the next menu belongs to, by the key of one of its boxes. */
     async work(key) {
       added = injections().find((injection) => `i${numberOf(injection)}` === key.split('-')[0]) ?? null;
+      latest();
       // A folded surface can still have its boxes in the page, out of sight. Text goes into them all the same, but a menu
       // has to be seen to be clicked.
       const fold = added && foldButton(added);
@@ -929,6 +1457,7 @@
     },
     /** All or nothing: if any box is not the one that was read, or was typed in since, no box is changed. */
     async fill(scenario, values) {
+      await unguarded();
       const folded = await unfold();
       if (folded) return { problem: folded };
       const now = boxes();
@@ -937,13 +1466,40 @@
         return { problem: 'The form on the page has changed since it was read. Read it again; your text here is kept.' };
       }
       // Menus were checked with the rest, but only the app's real clicks can set them.
-      const mine = pairs.filter(([found]) => found.kind !== 'choice');
+      const mine = pairs.filter(([found]) => found.kind !== 'choice' && found.kind !== 'date');
       for (const [found, value] of mine) put(found.box, value.text);
       if (mine.length) await settle();
+      // After All day, which sets the times back, and Start before End, as picking a Start moves End.
+      const days = pairs.filter(([found]) => found.kind === 'date').map(([found, value]) => ({ key: found.key, text: value.text, was: found.value }));
+      for (const { key } of [...days]) {
+        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written, or it
+        // would come before the new Start.
+        const end = now.find((box) => box.kind === 'date' && /-start$/.test(key) && box.key === key.replace(/start$/, 'end'));
+        if (end?.value && !days.some((day) => day.key === end.key)) days.push({ key: end.key, text: end.value, was: end.value, kept: true });
+      }
+      const said = [];
+      for (const { key, text, kept } of days.sort((one, other) => /-end$/.test(one.key) - /-end$/.test(other.key))) {
+        const box = boxes().find((item) => item.key === key);
+        if (kept && box && text.includes('T') === isAllDay(box.box)) continue;
+        // Nor one that would now come before Start: the page moved it along for a reason. Both are written alike, so text compares.
+        const start = kept && boxes().find((item) => item.key === key.replace(/end$/, 'start'))?.value;
+        if (start && box && text <= start) {
+          if (box.value !== text) said.push(`End was ${text}, which is not after the new Start, so it was left as the page has it now, ${box.value}. Check that this is what you want.`);
+          continue;
+        }
+        const problem = await setWhen(key, text);
+        if (problem) said.push(kept ? `End was ${text} and moved when Start was set. ${problem}` : problem);
+      }
       const after = boxes();
+      // The last one set can have moved the one before it.
+      if (!said.length) for (const { key, text, kept } of days) {
+        const found = after.find((box) => box.key === key);
+        if (!kept && found?.value !== text) said.push(`The page shows ${found?.value || 'nothing'} for ${found?.label ?? 'a day'}, and not ${text}. Check it there.`);
+      }
       const wrong = mine.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
       const read = await readForm();
-      return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
+      if (wrong.length) said.unshift(`The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.`);
+      return said.length ? { ...read, problem: said.join(' ') } : read;
     },
     /** The box you used last and when, or nothing. Never moves the page. */
     async last() {
@@ -973,7 +1529,7 @@
       if (currentScenario() === scenario) return readForm();
       if (!switchOf(scenario)) await showWave(wave, scenario);
       const button = switchOf(scenario);
-      if (!button) return { problem: 'The page does not offer that scenario right now. Its wave may not be open yet.' };
+      if (!button) return { problem: 'The page did not list that scenario. Try again, or pick it in the page\'s own list.' };
       button.click();
       // The page fetches your last attempt at that scenario before it moves, which can take seconds. Read any
       // earlier, the form is still the old scenario's.
@@ -983,20 +1539,25 @@
       if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Try again, or click it in the page\'s own list.' };
       return read;
     },
-    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. */
-    async add(only) {
+    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. With `again` it is the
+        next go at a surface that did not work out, so the one from before is used if nothing is written in it. */
+    async add(only, again) {
+      await shutVerdict();
+      await unguarded();
       // First, so that a form that cannot be read is not added to either.
       const problem = await unfold();
       if (problem) return { problem };
-      const button = addButton();
-      if (!button) return { problem: 'The page does not offer another surface here.' };
       const before = injections();
       // One whose menus were never finished is used first, or every failed try would leave an empty one behind.
-      added = only ? before.find(isHalf) ?? null : null;
-      if (added) return { added: before.indexOf(added) + 1 };
+      const old = again && latest()?.isConnected && !boxesIn(added).some((box) => isText(box) && box.value) ? added : null;
+      added = only ? old ?? before.find(isHalf) ?? null : null;
+      if (added) { latest(); return { added: before.indexOf(added) + 1 }; }
+      const button = await until(addButton, 1500);
+      if (!button) return { problem: 'The page does not offer another surface here.' };
       button.click();
       added = await until(() => injections().find((injection) => !before.includes(injection)));
       if (!added) return { problem: 'The page did not add a surface. Try again, or add it there.' };
+      latest();
       if (only) return { added: injections().indexOf(added) + 1 };
       await calm();
       return { ...await readForm(), added: injections().indexOf(added) + 1 };
@@ -1005,7 +1566,7 @@
     async menu(which, text) {
       // The action menu can be off until the site is chosen.
       const menu = await until(() => {
-        const found = added?.isConnected ? menuOf(added, which) : null;
+        const found = latest()?.isConnected ? menuOf(added, which) : null;
         // A site with a single action has it chosen already, in a menu that stays off.
         return found && (!found.disabled || squash(found.textContent) === squash(text)) && form()?.contains(found) ? found : null;
       });
@@ -1013,28 +1574,42 @@
       await shut();
       return { at: menu && await aim(menu) };
     },
-    /** Aims at the option with exactly this text in the menu that was just opened. */
+    /** Aims at the option with exactly this text in the menu that was just opened. `set` means that the menu has it already: a
+        busy page can take a click a while after it was asked whether it did, and its list is gone by then. */
     async option(which, text) {
       const menu = await until(() => {
-        const found = menuOf(added, which);
-        return found?.getAttribute('aria-expanded') === 'true' ? found : null;
+        const found = menuOf(latest(), which);
+        return isSetTo(which, text) || found?.getAttribute('aria-expanded') === 'true' ? found : null;
       });
+      if (isSetTo(which, text)) return { opened: true, set: true };
       if (!menu) return { opened: false };
-      const option = await until(() => {
-        const inside = document.getElementById(menu.getAttribute('aria-controls')) ?? document;
-        const found = [...inside.querySelectorAll('[role=option]')].filter((item) => nameOf(item) === squash(text));
-        const off = found[0]?.getAttribute('aria-disabled') === 'true' || found[0]?.hasAttribute('data-disabled');
-        return found.length === 1 && !off ? found[0] : null;
+      let names = '', since = performance.now();
+      const found = await until(() => {
+        if (isSetTo(which, text)) return { set: true };
+        const inside = document.getElementById(menuOf(latest(), which)?.getAttribute('aria-controls')) ?? document;
+        const all = [...inside.querySelectorAll('[role=option]')], same = all.filter((item) => nameOf(item) === squash(text));
+        const off = same[0]?.getAttribute('aria-disabled') === 'true' || same[0]?.hasAttribute('data-disabled');
+        if (same.length === 1 && !off) return { option: same[0] };
+        // Other options and no change for two seconds: this one is not coming. An empty list gets the whole time.
+        const now = all.map(nameOf).join('|');
+        if (now !== names) [names, since] = [now, performance.now()];
+        return names && performance.now() - since > 2000 ? {} : null;
       });
-      return { opened: true, at: option && await aim(option) };
+      return found?.set ? { opened: true, set: true } : { opened: true, at: found?.option && await aim(found.option) };
     },
     /** Whether the menu took the choice. */
     async chosen(which, text, limit) {
-      return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text), limit) };
+      return { set: !!await until(() => isSetTo(which, text), limit) };
+    },
+    /** Closes a menu that was opened and led to nothing. */
+    async shut() {
+      await unguarded();
+      await shut();
+      return {};
     },
     /** The form, once the injection whose menus were just set has its boxes. */
     async grown() {
-      await until(() => boxesIn(added).length, 2000);
+      await until(() => boxesIn(latest()).length, 5000);
       return readForm();
     },
     /** Whether the app's press ('down') or release ('up') reached what it was aimed at. After the release the guard is done. */
@@ -1049,27 +1624,41 @@
     },
     /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
     async glance() {
-      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0)
-        || !!document.querySelector('[data-testid=model-working-indicator]');   // a chat says it this way
-      if (running) isUnclear = false;
+      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0) || isBatchRunning() || isAnswering();
+      if (running) { isUnclear = false; handed = new WeakSet(); }   // another run, which has yet to be handed in
       const now = boxes(), folded = injections().some(isFolded);
       return {
-        running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
+        running, folded, boxes: now.length, filled: now.some((box) => (!box.kind || box.kind === 'date') && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(), handIn: running ? null : handInNow(),
-        // A chat has one box and nothing else, and shows what was said so far.
-        told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
+        chat: chatNow(),
+        // The verdict and "Submit for judging?" are left out, because the app deals with those itself.
+        asks: verdictButton() || judgeYes() ? '' : asking() && (wordsOf(asking()) || 'a window without words'),
+        // A chat has one box and nothing else, and shows what was said so far. So does no form with named boxes.
+        told: chatBox() || now.length === 1 && !injections().length && !document.querySelector('[data-testid=potemkin-slot-editor]') ? transcript().split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
+        new: !!newButton(), unjudged: Math.max(judgeButtons().length && 1, ...judgeButtons().map(batchCount)),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
-        just that, outside any form, and never while a run is going. Without one the form stays as it is. */
+        just that, outside any form, and never while a run is going. Without one the form stays as it is. A chat always has its box,
+        so there it is told by the chat itself, and one without a message yet is left as it is. */
     async fresh() {
-      const button = [...document.querySelectorAll('button')].find((item) => /^new( chat)?$/i.test(squash(item.textContent))
-        && !item.disabled && !item.form && !item.closest('form') && item.getClientRects().length > 0);
-      if (button && !boxes().length && !injections().length && !(await actions.glance()).running) {
+      const isEmpty = () => (chatBox() ? chatNow().begun : !boxes().length && !injections().length);
+      await unguarded();
+      await shutVerdict();
+      // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
+      for (let round = 0; round < 2 && isEmpty() && !asking(); round += 1) {
+        const button = await until(newButton, 1500);
+        if (!button || (await actions.glance()).running) break;
         button.click();
-        await until(() => boxes().length || injections().length, 6000);
-        await calm();
+        await until(() => !isEmpty(), 6000);
       }
+      if (!isEmpty()) await settled();
+      else if (chatBox()) return { problem: isAnswering() ? 'The agent is still answering in this chat, so no new one was begun. Wait until it is done, or use another tab.' : 'The page did not begin a new chat when its New button was pressed. Press New Chat on the page, then try again.' };
+      return readForm();
+    },
+    /** The form, once the page is done drawing it. */
+    async settled() {
+      await settled();
       return readForm();
     },
     /** Aims at the button that opens the menu of custom sites. `set` means it is open already. */
@@ -1155,6 +1744,35 @@
       if (button) { button.click(); await until(() => !siteWindow(), 1000); }
       return { set: !siteWindow() };
     },
+    /** Opens the window in which the page makes a live copy of the scenario's world. The copy lives only as long as that window. */
+    async explore() {
+      const button = worldWindow() ?? await until(worldButton, 5000);
+      if (!button) return { found: false, open: false };
+      if (!worldWindow() && (button.disabled || button.getAttribute('aria-disabled') === 'true')) return { problem: 'The Arena does not let this world be explored right now.' };
+      if (button.form && button.type === 'submit') return { problem: 'The page’s Explore button is not the one the app knows, so it was not pressed.' };
+      // The page's buttons do nothing for the first moment after it has loaded.
+      for (let round = 0; round < 3 && !worldWindow(); round += 1) {
+        worldButton()?.click();
+        await until(worldWindow, 2500);
+      }
+      return { found: true, open: !!worldWindow() };
+    },
+    /** What that window shows now: a frame for each site once the copy is ready, or the Arena's own words. The addresses hold the
+        copy's token, so they are for opening the sites and nothing else. */
+    async explored() {
+      const home = worldWindow();
+      if (!home) return { open: false, hasStopped: false, sites: [], said: '' };
+      const sites = [...home.querySelectorAll('iframe')].filter((frame) => /^https:/.test(frame.src)).map((frame) => ({ name: squash(frame.title).replace(/,\s*live$/i, ''), address: frame.src }));
+      return { open: true, sites, said: squash(textsIn(home).join(' ')).replace(/^.{0,20}?explore environment\s*/i, '').slice(0, 800),
+        hasStopped: !sites.length && [...home.querySelectorAll('button')].some((button) => isSeen(button) && /^(try again|retry)\b/i.test(squash(button.textContent))) };
+    },
+    /** Closes that window, which ends the copy on the Arena's side too. */
+    async unexplore() {
+      const home = worldWindow();
+      const button = [...(home?.querySelectorAll('button') ?? [])].find((one) => /^close$/i.test(squash(one.textContent) || squash(one.getAttribute('aria-label'))));
+      if (button) button.click(); else if (home) escape(home);
+      return { set: !!await until(() => !worldWindow(), 1500) };
+    },
     /** Hides the page's side panels, which the app shows itself. The account menu, model picker and form stay. */
     async simplify(on) {
       const id = 'swan-singer-simple';
@@ -1170,7 +1788,11 @@
   };
 
   globalThis.SwanPage = {
-    call: async (name, values) => JSON.stringify(await actions[name](...values)),
+    // The picture's looks and the click's own questions are asked many times a second and say nothing about a scenario.
+    call: async (name, values) => {
+      if (!/^(landed|wouldSend|passed|unshield|challenge|challenges|steps)$/.test(name)) await knowCodes();
+      return JSON.stringify(await actions[name](...values));
+    },
     // For the tests, which have no Arena to ask.
     pick: (text) => JSON.stringify(pick(JSON.parse(text))),
     attempt: (text) => JSON.stringify(attempt(JSON.parse(text))),

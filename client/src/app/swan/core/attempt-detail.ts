@@ -35,6 +35,8 @@ export function fromPage(raw: RawAttempt, challenge: Challenge): { attempt: Past
       summary: {
         id: raw.id, scenario: scenarioCode({ name: title }), title, model: challenge.modelNames[raw.modelID] ?? 'Unknown model',
         outcome: outcomeOf(raw.broke, raw.status), ...(date ? { date } : {}),
+        // what the steps of the run are asked by
+        ...(raw.chat ? { chat: raw.chat } : {}),
         // The list needs a line of text to show and search, not a second copy of everything that was sent.
         preview: firstCharacters(longestField(detail)?.text ?? '', LONGEST_PREVIEW),
       },

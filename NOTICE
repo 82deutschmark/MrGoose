@@ -5,9 +5,15 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 client/public/engine/dash-engine.js is the DASH text engine by Mark Barney, from Swan Singer
 (https://github.com/Autoresearch-Arena/swan-singer), under the MIT License. See client/public/engine/LICENSE.txt.
+client/public/engine/prelude.js beside it is from Swan Singer too, under the same license. The engine file contains parts
+of fflate 0.8.3 by Arjun Barrett (https://github.com/101arrowz/fflate), under the MIT License; its notice is in the same
+LICENSE.txt.
 
 electron/swan/arena-page.js is Swan Singer's page helper with small changes, which its header names. page-menus.cjs,
-page-sites.cjs and send.cjs in the same folder are ported from Swan Singer. That code is under this license:
+page-sites.cjs and send.cjs in the same folder are ported from Swan Singer. electron/swan/world-page.js is Swan Singer's
+helper for the pages of a scenario's world, unchanged but for its header. world.cjs, world-copy.cjs, world-site.cjs,
+world-walk.cjs, world-mark.cjs and world-backstage.cjs in the same folder, and client/src/app/swan/core/explored.ts, are
+ported from Swan Singer. That code is under this license:
 
 MIT License
 

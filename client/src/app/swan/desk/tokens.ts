@@ -28,3 +28,11 @@ export const SWAN_MODELS = token('SWAN_MODELS');
 export const SWAN_CHAT = token('SWAN_CHAT');
 export const SWAN_TRANSFORM = token('SWAN_TRANSFORM');
 export const SWAN_TAKER = token('SWAN_TAKER');
+/** The desk for assistants, added 31-Dec-2026. SwanAssistants is in assistant/contract.ts. */
+export const SWAN_ASSISTANTS = token('SWAN_ASSISTANTS');
+/** The steps of a run, added 31-Dec-2026. SwanSteps is in steps/swan-steps.ts. */
+export const SWAN_STEPS = token('SWAN_STEPS');
+/** Looking around in a scenario's world, added 31-Dec-2026: the live copies, and what was found in them. SwanExplore and SwanExplored are in
+ *  explore/swan-explore.ts. */
+export const SWAN_EXPLORE = token('SWAN_EXPLORE');
+export const SWAN_EXPLORED = token('SWAN_EXPLORED');

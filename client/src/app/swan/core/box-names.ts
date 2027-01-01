@@ -7,6 +7,7 @@
  * SRP/DRY check: Pass - one name at a time. Following an answer from block to block is fillings.ts, places are form-places.ts.
  */
 import type { ArenaForm, FillTarget, FormField, Scenario } from '../contracts';
+import { wholeDay } from './day-time';
 import { MARKERS_PLACE, boxFor, fieldId, placeOf, placedBoxes, titleOfPlace } from './form-places';
 
 export interface NamedSurface { place: string; copy: number; }
@@ -74,7 +75,8 @@ export class BoxNames {
       key: place.key,
       // The service in front tells two surfaces with the same label apart.
       names: new Set([plain(place.label), plain(`${place.service} ${place.label}`)]),
-      fields: place.fields.map(rule => named(rule.name)),
+      // A place with days has an All day box the brief may not list (day-time.ts).
+      fields: [...place.fields.map(rule => rule.name), ...wholeDay(place)].map(named),
       isRepeated: (this.copies.get(place.key)?.length ?? 0) > 1,
       most: place.most ?? Infinity,
     }));

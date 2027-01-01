@@ -93,7 +93,7 @@ export type AnswerPart =
   /** Only from a server that says it. Never worked out here. */
   | { type: 'speed'; tokensPerSecond: number }
   /** `sampled`: the sampling asked for was used. False with Claude and OpenCode, after a server refused it, and when none was asked for. */
-  | { type: 'end'; outcome: 'complete' | 'stopped' | 'failed'; problem?: string; sampled: boolean };
+  | { type: 'end'; outcome: 'complete' | 'stopped' | 'failed'; problem?: string; /** Only after a line of one model failed before its first word: nobody was there, or somebody was and said nothing. */ cause?: 'unreached' | 'empty'; sampled: boolean };
 
 export interface AskRequest {
   messages: ChatMessage[];

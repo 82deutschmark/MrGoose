@@ -1,8 +1,11 @@
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; no limit on tabs, the way from the All Tabs menu to the list of what is running, and the words of a chat
+ *         that can go on, by Claude Mythos 5.2 (31-Dec-2026)
+ * Date: 31-Dec-2026
  * PURPOSE: The row of tabs above the Arena page: how each one is doing, its name and model, making, copying, moving, naming and
- *          closing. In a narrow row the models go first, then it scrolls with the front tab in view.
+ *          closing. In a narrow row the models go first, then it scrolls with the front tab in view. With more than three tabs the
+ *          All Tabs menu at its end lists them all, and its first entry shows the same tabs as a list with room for more
+ *          (running-list.component.ts).
  * SRP/DRY check: Pass - ArenaTabRow.swift. What a tab does is ArenaTabsStore; the right-click menu is the shell's (SwanDialogs).
  */
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
@@ -15,10 +18,12 @@ import { PopoverComponent } from '../kit/popover.component';
 import type { ArenaTab } from './arena-tab';
 import { ArenaTabsStore } from './arena-tabs.store';
 import { TabMarkComponent } from './tab-mark.component';
-import { MOST_TABS, STATE_WORDS, copyCounts } from './tab-state';
+import { COPY_COUNTS, stateWords } from './tab-state';
 
 /** Below this for each tab, the names of the models go. */
 const ROOM_FOR_MODEL = 190;
+/** The first entry of the All Tabs menu. No tab has this id. */
+const SHOW_LIST = 'show-what-is-running';
 
 @Component({
   selector: 'swan-arena-tab-row',
@@ -28,7 +33,7 @@ const ROOM_FOR_MODEL = 190;
     <div #list class="list" role="tablist" aria-label="Arena tabs">
       @for (tab of store.tabs(); track tab.id) {
         <div class="tab" [class.front]="tab === store.front()" [attr.data-tab]="tab.id" [title]="help(tab)" (contextmenu)="menu($event, tab)">
-          <button class="show" type="button" role="tab" [attr.aria-selected]="tab === store.front()" [attr.aria-label]="tab.title() + ', ' + words[tab.state()]" (click)="store.toFront(tab.id)">
+          <button class="show" type="button" role="tab" [attr.aria-selected]="tab === store.front()" [attr.aria-label]="tab.title() + ', ' + said(tab)" (click)="store.toFront(tab.id)">
             <swan-tab-mark [state]="tab.state()" /><span class="title">{{ tab.title() }}</span>
             @if (showsModels() && tab.modelName()) { <span class="model">{{ tab.modelName() }}</span> }
           </button>
@@ -36,9 +41,8 @@ const ROOM_FOR_MODEL = 190;
         </div>
       }
     </div>
-    @if (store.tabs().length > 3) { <swan-menu class="plain" [entries]="all()" [help]="'All ' + store.tabs().length + ' tabs'" label="All Tabs" (picked)="store.toFront($event)"><swan-icon name="chevron-down" [size]="11" /></swan-menu> }
-    <button swanButton look="plain" type="button" aria-label="New Tab" [title]="store.room() ? 'A tab for another try at this challenge (Ctrl+Alt+T)' : 'There are ' + most + ' tabs. Close one first.'"
-      [disabled]="!store.room()" (click)="store.add()"><swan-icon name="plus" [size]="12" /></button>
+    @if (store.tabs().length > 3) { <swan-menu class="plain" [entries]="all()" [help]="'All ' + store.tabs().length + ' tabs'" label="All Tabs" (picked)="pick($event)"><swan-icon name="chevron-down" [size]="11" /></swan-menu> }
+    <button swanButton look="plain" type="button" aria-label="New Tab" title="A tab for another try at this challenge (Ctrl+Alt+T)" (click)="store.add()"><swan-icon name="plus" [size]="12" /></button>
     <ng-content />
     <swan-popover [open]="named() !== null" [anchor]="list" [width]="300" (openChange)="store.renaming.set(null)">
       @if (named(); as tab) {
@@ -77,15 +81,17 @@ export class ArenaTabRowComponent {
   private readonly dialogs = inject(SWAN_DIALOGS);
   private readonly list = viewChild.required<ElementRef<HTMLElement>>('list');
   private readonly width = signal(0);
-  protected readonly words = STATE_WORDS;
-  protected readonly most = MOST_TABS;
 
   protected readonly isAlone = computed(() => this.store.tabs().length === 1);
   protected readonly showsModels = computed(() => this.width() / this.store.tabs().length > ROOM_FOR_MODEL);
   protected readonly named = computed(() => this.store.tabs().find(tab => tab.id === this.store.renaming()) ?? null);
-  protected readonly all = computed<MenuEntry[]>(() => this.store.tabs().map((tab, at) => ({
-    kind: 'item', id: tab.id, ticked: tab === this.store.front(), label: `${at + 1}  ${[tab.title(), tab.modelName()].filter(Boolean).join(', ')}: ${STATE_WORDS[tab.state()]}`,
-  })));
+  protected readonly all = computed<MenuEntry[]>(() => [
+    // The same tabs as a list with room for more, on the Arena screen.
+    { kind: 'item', id: SHOW_LIST, label: 'Show What Is Running' }, { kind: 'divider' },
+    ...this.store.tabs().map((tab, at): MenuEntry => ({
+      kind: 'item', id: tab.id, ticked: tab === this.store.front(), label: `${at + 1}  ${[tab.title(), tab.modelName()].filter(Boolean).join(', ')}: ${this.said(tab)}`,
+    })),
+  ]);
 
   constructor() {
     const sizes = new ResizeObserver(([{ contentRect }]) => this.width.set(contentRect.width));
@@ -98,17 +104,22 @@ export class ArenaTabRowComponent {
     });
   }
 
-  protected help(tab: ArenaTab): string { return [tab.name(), tab.code(), tab.modelName(), STATE_WORDS[tab.state()]].filter(Boolean).join(', '); }
+  /** The mark in words. For a chat that goes on they say so. */
+  protected said(tab: ArenaTab): string { return stateWords(tab.state(), tab.glance()); }
+  protected help(tab: ArenaTab): string { return [tab.name(), tab.code(), tab.modelName(), this.said(tab)].filter(Boolean).join(', '); }
+
+  /** From the All Tabs menu: the list of what is running, which goes to the Arena screen also from beside Chat, or a tab. */
+  protected pick(id: string): void { if (id === SHOW_LIST) this.store.showList(); else this.store.toFront(id); }
 
   protected async menu(event: MouseEvent, tab: ArenaTab): Promise<void> {
     event.preventDefault();
-    const all = this.store.tabs(), at = all.indexOf(tab), room = this.store.room();
+    const all = this.store.tabs(), at = all.indexOf(tab);
     const divider: MenuEntry = { kind: 'divider' }, item = (id: string, label: string, disabled = false): MenuEntry => ({ kind: 'item', id, label, disabled });
     // The keyboard's own menu key gives no point.
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect(), point = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : { x: box.left, y: box.bottom };
     const picked = await this.dialogs.menuAt(point, [
-      item('rename', 'Rename…'), divider, item('copy:1', 'Make a Copy', !room),
-      { kind: 'group', label: 'Make Copies', disabled: room < 2, entries: copyCounts(room).map(count => item(`copy:${count}`, `${count} Copies`)) }, divider,
+      item('rename', 'Rename…'), divider, item('copy:1', 'Make a Copy'),
+      { kind: 'group', label: 'Make Copies', entries: COPY_COUNTS.map(count => item(`copy:${count}`, `${count} Copies`)) }, divider,
       item('left', 'Move Left', at === 0), item('right', 'Move Right', at === all.length - 1), divider, item('close', 'Close Tab', all.length === 1),
     ]);
     if (picked?.startsWith('copy:')) void this.store.copy(tab, Number(picked.slice(5)));

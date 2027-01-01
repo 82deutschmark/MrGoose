@@ -50,6 +50,13 @@ public static class SwanEndpoints
             Results.Ok(new { runs = ArenaResults.Runs(await Chosen(db), competition) }));
         swan.MapGet("/results/{competition}/runs/{id}", async (string competition, string id, MrGooseDb db) =>
             Results.Ok(ArenaResults.Run(await Chosen(db), competition, id)));
+        // what the agent did in one saved run, when each run's steps were saved, and the tools of each run (31-Dec-2026)
+        swan.MapGet("/results/{competition}/runs/{id}/steps", async (string competition, string id, MrGooseDb db) =>
+            Results.Ok(ArenaResults.Steps(await Chosen(db), competition, id)));
+        swan.MapGet("/results/{competition}/steps", async (string competition, MrGooseDb db) =>
+            Results.Ok(new { stamps = ArenaResults.StepStamps(await Chosen(db), competition) }));
+        swan.MapGet("/results/{competition}/tools", async (string competition, MrGooseDb db) =>
+            Results.Ok(new { tools = ArenaResults.Tools(await Chosen(db), competition) }));
 
         // ---- sites ----
         swan.MapPost("/sites/read", async (HttpContext context, IConfiguration settings) =>
@@ -81,6 +88,7 @@ public static class SwanEndpoints
             Results.Ok(new { removed = new SwanSources(SwanFolder.From(settings)).Remove(file) }));
         swan.MapPost("/sources/{file}/restore", (string file, IConfiguration settings) =>
             Results.Ok(new { file = new SwanSources(SwanFolder.From(settings)).Restore(file) }));
+        swan.MapSwanNotes(Body<NoteFilesRequest>, Body<NoteTextRequest>, Body<NoteForgetRequest>, Body<NoteSearchRequest>);   // research notes: SwanNotesEndpoints.cs
     }
 
     static async Task<string?> Chosen(MrGooseDb db) => (await db.Settings.FindAsync(ResultsKey))?.Value;

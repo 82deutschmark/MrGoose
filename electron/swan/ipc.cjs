@@ -26,6 +26,10 @@ const swanParts = () => [
   () => require('./models.cjs'),
   () => require('./pictures.cjs'),
   () => require('./compare-window.cjs'),
+  () => require('./assistant.cjs'),
+  () => require('./forms.cjs'),
+  () => require('./steps.cjs'),
+  () => require('./world.cjs'),
 ];
 
 /** Resolves when `work` is done or the time is over, whichever is first. */

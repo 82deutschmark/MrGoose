@@ -1,16 +1,17 @@
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; a few words changed in place (put) by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: An exact text box as tall as its text, from `least` pixels up to `most`, where it scrolls instead. One that begins
  *          lower than 32 is a field in a form: smaller letters and half the space above and below, as on Tags and Tape.
  *          In a single-line box Return goes to the next box while nobody listens to `enter`, and Alt+Return begins a line.
- *          The frame can be changed from outside with --swan-box-border and --swan-box-radius.
+ *          The frame can be changed from outside with --swan-box-border and --swan-box-radius. put() reaches the box inside.
  * SRP/DRY check: Pass - GrowingBox (ArenaWrite.swift) and GrowingText (TagsView.swift) in one, around exact-text.
  */
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, viewChild } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { Subject } from 'rxjs';
 import { ExactTextComponent } from './exact-text.component';
+import type { TextEdit } from './text-places';
 
 @Component({
   selector: 'swan-growing-text',
@@ -45,4 +46,8 @@ export class GrowingTextComponent {
   readonly files = outputFromObservable(this.fileDrops);
 
   protected readonly isLow = computed(() => this.least() < 32);
+  private readonly box = viewChild.required(ExactTextComponent);
+
+  /** Other words in some places of the text, as if typed. False when the box did not take it. See ExactTextComponent.put. */
+  put(edits: readonly TextEdit[]): boolean { return this.box().put(edits); }
 }

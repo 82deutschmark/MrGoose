@@ -2,7 +2,8 @@
  * Author: Claude Opus 5.6
  * Date: 27-Dec-2026
  * PURPOSE: The Arena screen: the brief, Write or Attempts on the left, the markers when they are open, and the live page on the right. With
- *          the page hidden the left side has the room. Its shortcuts work while it is shown.
+ *          the page hidden the left side has the room. Its shortcuts work while it is shown. Since 31-Dec-2026 the list of what is
+ *          running (running-list.component.ts) lies over both halves while it is asked for.
  * SRP/DRY check: Pass - ArenaView of ArenaView.swift. Only the arrangement and the keys; every part is a component of its own.
  */
 import { Component, DestroyRef, computed, inject } from '@angular/core';
@@ -21,6 +22,7 @@ import { ArenaTabRowComponent } from './arena-tab-row.component';
 import { ArenaTabsStore } from './arena-tabs.store';
 import { ArenaToolbarComponent } from './arena-toolbar.component';
 import { ArenaWriteComponent } from './arena-write.component';
+import { RunningListComponent } from './running-list.component';
 
 const PANEL = { least: 280, most: 800, usual: 340 } as const;
 /** The left side while no challenge is open: there is little to show, so the page gets the room. */
@@ -28,10 +30,11 @@ const SLIM = 220;
 
 @Component({
   selector: 'swan-arena-screen',
-  imports: [ArenaAttemptsComponent, ArenaBriefComponent, ArenaHeaderComponent, ArenaNoticesComponent, ArenaPageComponent, ArenaTabRowComponent, ArenaToolbarComponent, ArenaWriteComponent, EmptyPaneComponent, MarkerColumnComponent, PanelEdgeComponent],
+  imports: [ArenaAttemptsComponent, ArenaBriefComponent, ArenaHeaderComponent, ArenaNoticesComponent, ArenaPageComponent, ArenaTabRowComponent, ArenaToolbarComponent, ArenaWriteComponent, EmptyPaneComponent, MarkerColumnComponent, PanelEdgeComponent, RunningListComponent],
   template: `
     <swan-arena-toolbar />
-    <div class="halves">
+    <div class="under">
+    <div class="halves" [attr.inert]="store.showsList() ? '' : null">
       <section class="panel" aria-label="Scenario" [class.wide]="!shared.showsPage()" [class.slim]="isSlim()" [style.width.px]="shared.showsPage() ? width() : null">
         @if (!shared.showsPage() && (shared.isApart || store.tabs().length > 1)) { <swan-arena-tab-row /> }
         <!-- Another tab has boxes with the same names. Made anew for each, they share no cursor and no Undo. -->
@@ -57,10 +60,15 @@ const SLIM = 220;
       <swan-marker-column screen="arena" />
       @if (shared.showsPage()) { <swan-arena-page [tab]="store.front().id" /> }
     </div>
+    <!-- The list lies over both halves. The page underneath stays in place and takes no clicks or keys meanwhile. -->
+    @if (store.showsList()) { <swan-running-list /> }
+    </div>
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
-    .halves { display: flex; flex: 1; min-height: 0; overflow: auto hidden; }
+    .under { position: relative; display: flex; flex: 1; min-height: 0; }
+    .halves { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: auto hidden; }
+    swan-running-list { position: absolute; inset: 0; z-index: 2; }
     .panel { display: flex; flex: 0 1 auto; flex-direction: column; min-width: 280px; min-height: 0; }
     .panel.wide { flex: 1 1 0; }
     .view { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -86,7 +94,8 @@ export class ArenaScreen {
     destroyed.onDestroy(inject(SWAN_SHELL).keys([
       rowOf('Ctrl+R', () => { if (!store.front().busy() && store.front().slug()) store.front().refresh(); }),
       rowOf('Ctrl+Shift+R', () => { if (!store.front().busy() && store.front().challenge()) void store.front().getResult(); }),
-      rowOf('Ctrl+Alt+T', () => { if (store.room()) store.add(); }),
+      rowOf('Ctrl+Alt+T', () => store.add()),
+      rowOf('Ctrl+Alt+L', () => store.toggleList()),
       rowOf('Ctrl+Alt+W', () => void store.close(store.front())),
       rowOf('Ctrl+Shift+]', () => store.step(1)),
       rowOf('Ctrl+Shift+[', () => store.step(-1)),

@@ -47,6 +47,8 @@ if (process.argv.includes('--mrgoose-swan')) {
     page: {
       open: call('page:open'), close: call('page:close'), reload: call('page:reload'), states: call('page:states'), bringForward: call('page:bringForward'),
       call: call('page:call'), stop: call('page:stop'), onState: listen('page:state'), onStep: listen('page:step'),
+      // added 31-Dec-2026: letting go of a page that holds nothing, one look at all pages, and reads that belong to no tab (electron/swan/swan-bridge.cjs)
+      rest: call('page:rest'), glances: call('page:glances'), read: call('page:read'),
     },
     picture: { start: call('picture:start'), stop: call('picture:stop'), still: call('picture:still'), onFrame: listen('picture:frame') },
     input: { pass: call('input:pass') },
@@ -59,6 +61,17 @@ if (process.argv.includes('--mrgoose-swan')) {
     },
     pictures: { save: call('pictures:save'), read: call('pictures:read'), open: call('pictures:open'), remove: call('pictures:remove') },
     compare: { show: call('compare:show') },
+    // an assistant's calls on their way to the desk, its answers, and the owner's switch (electron/swan/assistant.cjs)
+    assistant: { setOn: call('assistant:setOn'), answer: call('assistant:answer'), onCall: listen('assistant:call') },
+    // what is kept of each tab's form, and the steps of each run, as files of their own (electron/swan/forms.cjs, steps.cjs)
+    forms: { read: call('forms:read'), write: call('forms:write'), tabs: call('forms:tabs') },
+    steps: { kept: call('steps:kept'), keep: call('steps:keep'), stamps: call('steps:stamps'), tools: call('steps:tools') },
+    // looking around in a scenario's world: it reads and follows links, and never types, posts, sends or deletes there (electron/swan/world.cjs)
+    world: {
+      open: call('world:open'), close: call('world:close'), states: call('world:states'), read: call('world:read'), press: call('world:press'), mark: call('world:mark'),
+      saveSeen: call('world:saveSeen'), readAll: call('world:readAll'), stopReading: call('world:stopReading'), takeOutcome: call('world:takeOutcome'),
+      waiting: call('world:waiting'), kept: call('world:kept'), onState: listen('world:state'), onGone: listen('world:gone'), onFound: listen('world:found'),
+    },
     closing: { onFlush: listener => { flush = listener; return () => { if (flush === listener) flush = null; }; } },
   });
 }

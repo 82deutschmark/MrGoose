@@ -16,6 +16,9 @@ import type { SwanEngine } from './engine';
 import type { SwanDialogs } from './kit';
 import type { AttachmentKind, ChatAttachment, SwanModels } from './models';
 import type { Answer, Done } from './result';
+import type { SwanAssistants } from '../assistant/contract';
+import type { SwanExplore, SwanExplored } from '../explore/swan-explore';
+import type { SwanSteps } from '../steps/swan-steps';
 
 // ── Arena (group 4a) ──
 
@@ -51,6 +54,8 @@ export interface SwanArenaTab {
   readonly problem: Signal<string | null>;
   readonly note: Signal<string | null>;
 
+  /** Looks at the page now: whether a run is going, its model, its site. A page that is busy or not open is passed over. */
+  look(): Promise<void>;
   /** Reads the page's challenge again. */
   refresh(): void;
   /** To another challenge in this tab, or null for the Arena's front page. Asks first when something would be lost. */
@@ -91,14 +96,17 @@ export interface SwanArenaTab {
 
 /** Implemented by arena/arena-tabs.store.ts, ArenaTabsStore. */
 export interface SwanArena {
-  /** One to eight. */
+  /** Never empty. There can be as many as you like. */
   readonly tabs: Signal<SwanArenaTab[]>;
   readonly front: Signal<SwanArenaTab>;
   /** Is the page beside the panel, on the Arena screen? */
   readonly showsPage: Signal<boolean>;
   toFront(tab: SwanTabId): void;
-  /** A new tab in front; at the challenge given, or the Arena's front page. A problem when there are eight. */
-  open(slug: ChallengeSlug | null): Promise<Answer<{ tab: SwanTabId }>>;
+  /** A challenge picked elsewhere, at one of its scenarios when one is given: a tab that is there already comes to the front, else a new tab in front. null is the Arena's front page in a new tab. */
+  open(slug: ChallengeSlug | null, scenario?: ScenarioId): Promise<Answer<{ tab: SwanTabId }>>;
+  /** The Arena asked to slow down; only a button asks it again. */
+  isSlowed(): boolean;
+  setSlowed(slowed: boolean): void;
   /** Opens or shuts the Ask a Model drawer in the front tab, and shows Write when it opens. */
   toggleDrawer(): void;
   /** Told of every batch of attempts read from the page. Past and Tries register once, when they are made. */
@@ -270,6 +278,11 @@ export interface SwanTokens {
   SWAN_MODELS: SwanModels;
   SWAN_CHAT: SwanChat;
   SWAN_TRANSFORM: SwanTransform;
+  /** Added 31-Dec-2026: the desk for assistants, the steps of a run, and looking around in a scenario's world. */
+  SWAN_ASSISTANTS: SwanAssistants;
+  SWAN_STEPS: SwanSteps;
+  SWAN_EXPLORE: SwanExplore;
+  SWAN_EXPLORED: SwanExplored;
   /** The store of a taker. Only the Desk and Past use it, and only inside a method. */
   SWAN_TAKER: (screen: TakerId) => TextScreen;
 }
@@ -293,6 +306,10 @@ export interface TokenStores {
   SWAN_MODELS: StoreRow<'models/models.store.ts', 'ModelsStore', SwanModels>;
   SWAN_CHAT: StoreRow<'chat/chat.store.ts', 'ChatStore', SwanChat & TextScreen>;
   SWAN_TRANSFORM: StoreRow<'transform/transform.store.ts', 'TransformStore', SwanTransform & TextScreen>;
+  SWAN_ASSISTANTS: StoreRow<'assistant/desk.store.ts', 'AssistantDeskStore', SwanAssistants>;
+  SWAN_STEPS: StoreRow<'steps/steps.store.ts', 'StepsStore', SwanSteps>;
+  SWAN_EXPLORE: StoreRow<'explore/explore.store.ts', 'ExploreStore', SwanExplore>;
+  SWAN_EXPLORED: StoreRow<'explore/explored.store.ts', 'ExploredStore', SwanExplored>;
 }
 /** The stores SWAN_TAKER gives. */
 export interface TakerStores {

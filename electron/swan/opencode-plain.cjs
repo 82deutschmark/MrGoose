@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; an empty reply says that it was one, by Claude Mythos 5.2
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: OpenCode as an assistant in the Swan layout: which of its models are offered, and one plain question to one of them. OpenCode
  *          can hold sign-ins that bill each word, so only three kinds are offered: the models of the OpenCode Go plan, OpenCode's own
  *          free ones, and servers on the operator's own computers. That is checked again right before each question. A question gets a
@@ -13,6 +13,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { promptFrom } = require('./claude-plain.cjs');
+const { because } = require('./model-cause.cjs');
 const { fail } = require('./problem.cjs');
 const { isPrivate } = require('./server-list.cjs');
 
@@ -176,7 +177,7 @@ class OpenCodePlain {
       const { text, failure } = await this.#follow(session, queued.data.id, signal, say);
       isFinished = true;
       if (failure) throw fail(`OpenCode did not answer. ${failure.slice(0, 600)}`);
-      if (!text.trim()) throw fail('OpenCode sent an empty reply.');
+      if (!text.trim()) throw because('empty', fail('OpenCode sent an empty reply.'));
     } finally { this.#tidy(session, !isFinished); }
   }
 

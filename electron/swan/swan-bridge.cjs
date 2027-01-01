@@ -1,11 +1,17 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; Claude Mythos 5.2 (31-Dec-2026: no limit on tabs, a page that holds nothing is let go, one look at
+ *         all pages, reads that belong to no tab, and no tab is joined to the page of a world's copy)
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: The Swan layout's tabs in the shared Chrome, and its calls on them: `page` of window.mrgooseSwan. Joins each Swan
  *          tab to one Chrome tab by an id that does not change, tells the window when a page loads, moves or fails, and runs
  *          each call of page-calls.cjs on one tab and one challenge, one at a time, while the layout holds Chrome's turn.
  *          Never closes a tab it did not open. Presses nothing that sends: that is send.cjs.
+ *          There can be as many tabs as the operator likes (docs/31-Dec-2026-mac-parity-plan.md, decision 3). `rest` lets go of
+ *          the page of a tab that was left behind, after a look at the page itself: one with a run, with text, with a run that
+ *          was not submitted or with a question stays. `glances` looks at every open page in one go. `read` asks the Arena what
+ *          belongs to no tab, through any page that is open. The Arena pages that keep the copies of worlds (world.cjs) are
+ *          no tabs: none is ever joined to a tab, looked at or asked.
  *          register() is called by ipc.cjs and also starts the live picture (page-picture.cjs).
  * SRP/DRY check: Pass - Chrome and its lock are playwright-bridge.cjs and chrome-lock.cjs as they are. The tabs of
  *          playwright-arena.js are one for each try, a different idea, and stay with the standard layout.
@@ -13,11 +19,11 @@
 const { fail } = require('./problem.cjs');
 const { PageDriver } = require('./page-driver.cjs');
 const { ChromeHold } = require('./chrome-hold.cjs');
-const { PageWork } = require('./page-work.cjs');
-const { CALLS } = require('./page-calls.cjs');
+const { PageWork, codeOf } = require('./page-work.cjs');
+const { CALLS, READS } = require('./page-calls.cjs');
 
-const MOST_TABS = 8;
 const CLOSED = 'That tab was closed.';
+const LOOK_PATIENCE = 3000;   // for work that only waits behind the layout's own: longer than that and it is tried another time
 const ID = /^[\w-]{1,100}$/, SLUG = /^[\w.~%-]{1,200}$/;
 
 // These run beside the pages: page-driver.cjs sends them as text, so they use only `swan` and their input.
@@ -53,16 +59,62 @@ const FRONT = async (swan, { pageId }) => {
   await tab.page.bringToFront();
 };
 const NOTHING = async () => null;   // the states of the tabs come with every answer
+/** Closes the page of a tab that was left behind, if the page itself holds nothing: no run, no text, nothing to submit, no question,
+ *  and no chat that can go on, unless `leavingChat` says that the tab can do without it. */
+const REST = async (swan, { pageId, isOurs, leavingChat }) => {
+  const tab = swan.need(pageId);
+  await swan.attach(tab);
+  // Only a page of the Arena can hold something of the operator's. Any other one has no helper to ask.
+  if (tab.page.url().startsWith(`${swan.HOME}/`) && !tab.failed) {
+    let seen;
+    try { seen = await swan.ask(tab, 'glance', [], { ms: 5000 }); } catch { return { rested: false, closed: false, why: 'The page did not answer, so it stays open.' }; }
+    const why = seen.running ? 'A run is still going on that page, so it stays open.'
+      : seen.filled || seen.folded ? 'That page has text in its form, so it stays open.'
+      : seen.unjudged > 0 || seen.handIn ? 'That page has a run that was not submitted yet, so it stays open.'
+      : seen.asks ? 'That page is asking something, so it stays open.'
+      : seen.chat?.begun && seen.chat.goesOn && !leavingChat ? 'That page is in a chat that can go on, so it stays open.' : null;
+    if (why) return { rested: false, closed: false, why };
+  }
+  // A tab that was only joined is let go of and stays in Chrome. Chrome itself would go with its last tab.
+  if (!isOurs) return { rested: true, closed: false };
+  if (swan.isLast()) return { rested: false, closed: false, why: 'It is the last tab of the Arena browser, which stays open.' };
+  await tab.page.close();
+  return { rested: true, closed: true };
+};
+/** One look at each page that shows a challenge, all at the same time. A page that is loading or does not answer is left out. */
+const GLANCES = async (swan, { pages }) => Promise.all(pages.map(async (pageId) => {
+  try {
+    const tab = swan.need(pageId);
+    await swan.attach(tab);
+    const slug = swan.slugOf(tab.page.url()), { load } = tab;
+    if (!slug || tab.loading || tab.failed) return null;
+    const glance = await swan.ask(tab, 'glance', [], { ms: 4000 });
+    return tab.load === load ? { pageId, slug, load, glance } : null;
+  } catch { return null; }
+}));
+/** One question that only reads from the Arena, through the first of these pages that is there. */
+const READ = async (swan, { pages, name, values, ms }) => {
+  if (!['challenges', 'challenge', 'attempts', 'steps'].includes(name)) throw swan.trouble('The app asked the Arena for something it does not know.');
+  for (const pageId of pages) {
+    let tab;
+    try { tab = swan.need(pageId); await swan.attach(tab); } catch { continue; }
+    if (!tab.page.url().startsWith(`${swan.HOME}/`) || tab.failed) continue;
+    return swan.ask(tab, name, values, { ms });
+  }
+  throw swan.trouble('No page of the Arena is open. Open a tab on the Arena screen first.');
+};
 
 const checkedId = value => { if (typeof value !== 'string' || !ID.test(value)) throw fail('The app named no tab, so nothing was done.'); return value; };
 const checkedSlug = value => { if (typeof value !== 'string' || !SLUG.test(value)) throw fail('The app named no challenge, so nothing was done.'); return value; };
 
 class SwanBridge {
   /** `emit(event, value)`: to the window. `pinned(challenge, run)`: MrGoose's own hold on one challenge. */
-  constructor({ playwright, turns, pinned = (_, run) => run(), emit = () => {} }) {
+  /** `otherPages()`: pages of Chrome that belong to another part, such as a world's copy. */
+  constructor({ playwright, turns, pinned = (_, run) => run(), emit = () => {}, otherPages = () => [] }) {
     this.playwright = playwright;
     this.pinned = pinned;
     this.emit = emit;
+    this.otherPages = otherPages;
     this.hold = new ChromeHold({ turns, playwright });
     this.driver = new PageDriver({ playwright, onTabs: tabs => this.heard(tabs) });
     this.tabs = new Map();   // Swan tab id -> { pageId, isOurs, state }
@@ -111,6 +163,7 @@ class SwanBridge {
     for (const [tabId, tab] of this.tabs) {
       if (!tab.pageId) continue;
       const page = pages.find(one => one.pageId === tab.pageId);
+      if (!page && tab.isLettingGo) continue;   // `rest` closed it on purpose, and the tab is not told that it was closed
       if (!page) tab.pageId = null;
       const { pageId, ...rest } = page ?? { ...tab.state, loading: false, failed: CLOSED };
       const state = { ...rest, tabId, isOurs: tab.isOurs };
@@ -140,8 +193,7 @@ class SwanBridge {
     return this.alone(() => this.pinned(slug === null ? null : { slug }, async () => {
       const old = this.tabs.get(tabId);
       const others = [...this.tabs].filter(([id, tab]) => id !== tabId && tab.pageId);
-      if (others.length >= MOST_TABS) throw fail(`There are ${MOST_TABS} tabs already. Close one first.`);
-      const request = { pageId: old?.pageId ?? null, isOurs: old?.isOurs === true, slug, taken: others.map(([, tab]) => tab.pageId), leave: leave === true };
+      const request = { pageId: old?.pageId ?? null, isOurs: old?.isOurs === true, slug, taken: [...others.map(([, tab]) => tab.pageId), ...this.otherPages()], leave: leave === true };
       const opened = await this.leaving(OPEN, request, request.isOurs ? request.pageId : null).catch(error => {
         // it was closed in Chrome since; then it is opened anew
         if (request.pageId && error.code === 'closed') return this.driver.run(OPEN, { ...request, pageId: null });
@@ -168,6 +220,27 @@ class SwanBridge {
     });
   }
 
+  /**
+   * Lets go of the page of a tab that was left behind, so that Chrome can give its memory back. The Swan tab itself stays with
+   * the client, and `open` brings its page back. Nothing is closed when the page holds something: `why` says what.
+   * `leavingChat`: a chat that can go on does not keep the page open, because the client knows how to get back to it.
+   */
+  async rest({ tabId, leavingChat } = {}) {
+    const tab = this.tabs.get(checkedId(tabId));
+    if (!tab?.pageId) { this.tabs.delete(tabId); return { rested: true, closed: false }; }
+    return this.alone(async () => {
+      if (this.tabs.get(tabId) !== tab || !tab.pageId) return { rested: !this.tabs.get(tabId)?.pageId, closed: false };
+      let answer;
+      tab.isLettingGo = true;
+      try { answer = await this.driver.run(REST, { pageId: tab.pageId, isOurs: tab.isOurs, leavingChat: leavingChat === true }); } catch (error) {
+        if (error.code !== 'closed') throw error;
+        answer = { rested: true, closed: false };   // it was closed in Chrome since
+      } finally { tab.isLettingGo = false; }
+      if (answer.rested && this.tabs.get(tabId) === tab) this.tabs.delete(tabId);
+      return answer;
+    }, LOOK_PATIENCE);
+  }
+
   /** `leave` as in open. */
   reload(pin, leave) {
     const { tabId, slug } = this.checkedPin(pin, false);
@@ -185,6 +258,40 @@ class SwanBridge {
       try { await this.hold.share(() => this.driver.run(NOTHING)); } catch (error) { if (error.code !== 'busy') throw error; }
     }
     return [...this.tabs.values()].map(tab => tab.state).filter(Boolean);
+  }
+
+  /**
+   * How every tab is doing whose page shows a challenge, with one question to Chrome for all of them. It only looks, so it
+   * runs beside the layout's own work, as the picture does. `slug` and `load` say which page was looked at.
+   */
+  async glances() {
+    this.isResting = false;
+    const open = [...this.tabs].filter(([, tab]) => tab.pageId);
+    if (!open.length) return [];
+    const seen = await this.hold.share(() => this.driver.run(GLANCES, { pages: open.map(([, tab]) => tab.pageId) }));
+    return seen.flatMap(one => {
+      const tabId = one && open.find(([, tab]) => tab.pageId === one.pageId)?.[0];
+      return tabId ? [{ tabId, slug: one.slug, load: one.load, glance: one.glance }] : [];
+    });
+  }
+
+  /**
+   * One of READS in page-calls.cjs: a question that sends only GET and belongs to no tab, such as the Arena's list of
+   * challenges or the briefs of a challenge that no tab shows. Any open Arena page asks it, beside the layout's own work.
+   */
+  async read(name, input) {
+    if (typeof name !== 'string' || !Object.hasOwn(READS, name)) throw fail('The app asked the Arena for something it does not know.');
+    const { take, run } = READS[name], clean = take(input ?? {}), { era } = this;
+    this.isResting = false;
+    const get = async (action, values = [], ms = 20000) => {
+      if (era !== this.era) throw fail('That was stopped.', 'cancelled');
+      const pages = [...this.tabs.values()].filter(tab => tab.pageId).map(tab => tab.pageId);
+      if (!pages.length) throw fail('No page of the Arena is open. Open a tab on the Arena screen first.');
+      const answer = await this.hold.share(() => this.driver.run(READ, { pages, name: action, values, ms }));
+      if (answer.problem) throw fail(answer.problem, codeOf(answer.problem));
+      return answer;
+    };
+    return run({ get }, clean);
   }
 
   /** `quiet`: only that tab in front of its window, which stays where it is. */
@@ -252,7 +359,11 @@ const bridges = new WeakMap();
 function bridgeOf(context) {
   let bridge = bridges.get(context);
   if (!bridge) {
-    bridge = new SwanBridge({ playwright: context.playwright, turns: context.turns, pinned: context.pinned, emit: (event, value) => context.emit('page', event, value) });
+    bridge = new SwanBridge({
+      playwright: context.playwright, turns: context.turns, pinned: context.pinned, emit: (event, value) => context.emit('page', event, value),
+      // Asked for at each opening of a tab and not at the start, because world.cjs itself begins with this file.
+      otherPages: () => { try { return require('./world.cjs').pagesOf(context); } catch { return []; } },
+    });
     context.whenOff(() => bridge.stopAll());
     bridges.set(context, bridge);
   }
@@ -263,6 +374,9 @@ function register(context) {
   const bridge = bridgeOf(context);
   context.handle('page', 'open', request => bridge.open(request));
   context.handle('page', 'close', request => bridge.close(request));
+  context.handle('page', 'rest', request => bridge.rest(request));
+  context.handle('page', 'glances', () => bridge.glances());
+  context.handle('page', 'read', (name, input) => bridge.read(name, input));
   context.handle('page', 'reload', (pin, leave) => bridge.reload(pin, leave));
   context.handle('page', 'states', () => bridge.states());
   context.handle('page', 'bringForward', request => bridge.bringForward(request));

@@ -11,7 +11,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, ViewEncapsulation, effect, inject, signal, viewChild, type Type } from '@angular/core';
 import type { InjectionToken } from '@angular/core';
 import { screenRow } from '../desk/screens';
-import { SWAN_ARENA, SWAN_CHAT, SWAN_DESK, SWAN_DOSSIER, SWAN_LIBRARY, SWAN_MODELS, SWAN_PAST, SWAN_TRIES } from '../desk/tokens';
+import { SWAN_ARENA, SWAN_ASSISTANTS, SWAN_CHAT, SWAN_DESK, SWAN_DOSSIER, SWAN_EXPLORE, SWAN_LIBRARY, SWAN_MODELS, SWAN_PAST, SWAN_TRIES } from '../desk/tokens';
 import { DialogHostComponent } from '../kit/dialog-host.component';
 import { kept } from '../kit/kept';
 import { PanelEdgeComponent } from '../kit/panel-edge.component';
@@ -22,8 +22,9 @@ import { SidebarComponent } from './sidebar.component';
 
 export const SIDEBAR = { least: 124, usual: 140, most: 220 } as const;
 
-/** Made when the window opens, in this order. The Arena reads the page from the start, and the others register with it. */
-const EARLY: InjectionToken<unknown>[] = [SWAN_MODELS, SWAN_ARENA, SWAN_DOSSIER, SWAN_LIBRARY, SWAN_PAST, SWAN_TRIES, SWAN_CHAT];
+/** Made when the window opens, in this order. The Arena reads the page from the start, and the others register with it. The desk for
+ *  assistants and the worlds listen to the main process from the start (31-Dec-2026). */
+const EARLY: InjectionToken<unknown>[] = [SWAN_MODELS, SWAN_ARENA, SWAN_DOSSIER, SWAN_LIBRARY, SWAN_PAST, SWAN_TRIES, SWAN_CHAT, SWAN_ASSISTANTS, SWAN_EXPLORE];
 
 @Component({
   selector: 'swan-root',

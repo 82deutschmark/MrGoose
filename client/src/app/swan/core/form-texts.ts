@@ -6,6 +6,7 @@
  * SRP/DRY check: Pass - between a form and its texts only. Names and places are form-places.ts, tries themselves are the Tries screen's.
  */
 import type { ArenaForm, FieldId, Filling, FormField, NamedText, Scenario, Spot } from '../contracts';
+import { nothing } from './day-time';
 import { MARKERS_PLACE, type PlacedBox, boxFor, fieldId, isMessage, placedBoxes } from './form-places';
 import { ownFieldName } from './surfaces';
 
@@ -43,9 +44,9 @@ export function fillingsForTexts(texts: NamedText[], form: ArenaForm, scenario: 
   });
   for (const field of form.fields) {
     if (!used.has(field.injection) || taken.has(fieldId(field))) continue;
-    // A menu cannot be emptied.
-    if (field.kind === null && field.value) found.push({ target: { field: fieldId(field) }, text: '' });
-    if (field.kind === 'check' && field.value === 'true') found.push({ target: { field: fieldId(field) }, text: 'false' });
+    // A menu cannot be emptied, and neither can a day once it is set (day-time.ts).
+    const empty = nothing(field);
+    if (empty !== null && field.value !== empty) found.push({ target: { field: fieldId(field) }, text: empty });
   }
   return found;
 }

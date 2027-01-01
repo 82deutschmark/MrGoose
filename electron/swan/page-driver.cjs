@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Author: Claude Opus 5.6
- * Date: 27-Dec-2026
+ * Author: Claude Opus 5.6; Claude Mythos 5.2 (a tab behind is told that it has the focus, 31-Dec-2026)
+ * Date: 31-Dec-2026 (first version 27-Dec-2026)
  * PURPOSE: Reaches the Arena pages in the shared Chrome for the Swan layout. DRIVER is a function that runs inside the
  *          Playwright server's own process: browser_run_code_unsafe takes it there once for each Chrome, and it stays on the
  *          browser context, so tabs are known by an id of their own and never by their place in Chrome's row. It keeps
@@ -67,6 +67,11 @@ function DRIVER(context, helper, version) {
       });
       cdp.on('Page.loadEventFired', () => { tab.loading = false; tab.titleAt = 0; });
       await cdp.send('Page.enable');
+      // Chrome slows a tab that is behind another, or in a window that is covered: its short waits grow long, and a menu or a
+      // calendar that opens with a short animation comes late there. Told that it has the focus, a page goes on as if it were
+      // in front, which a run, a series and a watch in a tab behind need. A Chrome that does not know the call is left as it is.
+      // Whether this is enough in the shared Chrome is not known yet; only a real run can tell.
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
       const { frameTree } = await cdp.send('Page.getFrameTree');
       tab.frame = frameTree.frame.id;
       tab.load ||= 1;
